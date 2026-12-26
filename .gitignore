@@ -9,9 +9,6 @@
 
 # Java
 backend/target/
-# Dashboard build copied in for packaging (see the root Dockerfile)
-backend/src/main/resources/static/
-guard-runtime/target/
 
 # Node
 frontend/node_modules/

@@ -8,7 +8,6 @@ import {
   type BusinessImpact,
   type BusinessImpactWindow,
   type ExecutionTraceEvent,
-  type HumanAuthority,
   type Incident,
   type IncidentWorkspace,
   type IncidentWorkspaceItem,
@@ -31,68 +30,148 @@ import { IncidentWorkspaceQueue } from '../incidents/IncidentWorkspaceQueue';
 import { AppHeader } from '../layout/AppHeader';
 import { DecisionPanel } from '../policy/DecisionPanel';
 import { PolicyEditor } from '../policy/PolicyEditor';
+import { refusalExplanation } from '../remediation/failureCodes';
 import { RemediationPanel } from '../remediation/RemediationPanel';
+import { hasProtectedExecutor, isExecutableDecision } from '../remediation/remediationRules';
 import { EnterpriseScenarioCatalog } from '../scenarios/EnterpriseScenarioCatalog';
 import { DEFAULT_ENTERPRISE_SCENARIO, ENTERPRISE_SCENARIOS, type EnterpriseScenarioDefinition } from '../scenarios/scenarioDefinitions';
 import { EmptyState } from '../states/EmptyState';
 import { SystemStatusBar } from '../status/SystemStatusBar';
 import { NextRequiredAction } from '../trust/NextRequiredAction';
 import { TrustFlowSummary } from '../trust/TrustFlowSummary';
+import { DashboardFeedback } from './DashboardFeedback';
 import { DashboardTabs, type DashboardView } from './DashboardTabs';
+
+const SESSION_EXPIRED = 'Your operator session has expired. Sign in again to continue.';
+/** How often the incident queue is re-read while the tab is visible and no operation is running. */
+const WORKSPACE_REFRESH_MS = 30_000;
+/** Problem title the backend uses when the prompt guard refuses a prompt before it reaches the model provider. */
+const SENSITIVE_PROMPT_TITLE = 'Sensitive prompt rejected';
+
+function describe(cause: unknown, fallback: string): string {
+  return cause instanceof Error && cause.message ? cause.message : fallback;
+}
+
+function hasStatus(cause: unknown, status: number): boolean {
+  return cause instanceof PrivacyGuardApiError && cause.status === status;
+}
+
+/** Which sign-in methods exist is a fact about the deployment; it outlives the session that reported it. */
+function signedOut(previous: OperatorSession | null): OperatorSession {
+  return { authenticated: false, ssoEnabled: previous?.ssoEnabled, localLoginEnabled: previous?.localLoginEnabled };
+}
 
 export function PrivacyGuardDashboard() {
   const [session, setSession] = useState<OperatorSession | null>(null);
   const [sessionLoading, setSessionLoading] = useState(true);
+  const [sessionCheckError, setSessionCheckError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authRetryAfterSeconds, setAuthRetryAfterSeconds] = useState(0);
 
-  useEffect(() => {
-    void privacyGuardApi.session().then(setSession).catch(() => setSession({ authenticated: false })).finally(() => setSessionLoading(false));
+  const checkSession = useCallback(async () => {
+    setSessionLoading(true); setSessionCheckError(null);
+    try { setSession(await privacyGuardApi.session()); }
+    catch (cause) { setSessionCheckError(describe(cause, 'The operator session could not be checked.')); }
+    finally { setSessionLoading(false); }
   }, []);
+
+  useEffect(() => { void checkSession(); }, [checkSession]);
 
   const login = async (credentials: { username: string; password: string }) => {
     setAuthBusy(true); setAuthError(null); setAuthRetryAfterSeconds(0);
     try { setSession(await privacyGuardApi.login(credentials)); }
     catch (cause) {
-      setSession({ authenticated: false });
-      if (cause instanceof PrivacyGuardApiError && cause.status === 429) {
-        setAuthRetryAfterSeconds(cause.retryAfterSeconds ?? 5);
-      } else {
-        setAuthError(cause instanceof Error ? cause.message : 'Unable to sign in.');
-      }
+      // The signed-out session already on screen stays as it is: it carries the sign-in methods the server reported.
+      if (hasStatus(cause, 429)) setAuthRetryAfterSeconds((cause as PrivacyGuardApiError).retryAfterSeconds ?? 5);
+      else setAuthError(describe(cause, 'Unable to sign in.'));
     }
     finally { setAuthBusy(false); }
   };
 
   const logout = async () => {
     setAuthBusy(true); setAuthError(null); setAuthRetryAfterSeconds(0);
-    try { await privacyGuardApi.logout(); setSession({ authenticated: false }); }
-    catch (cause) { setAuthError(cause instanceof Error ? cause.message : 'Unable to sign out safely.'); }
+    try {
+      await privacyGuardApi.logout();
+      const current = await privacyGuardApi.session().catch(() => null);
+      setSession((previous) => current ?? signedOut(previous));
+    } catch (cause) {
+      if (hasStatus(cause, 401) || hasStatus(cause, 403)) {
+        // The session may already be gone, in which case there is nothing left to sign out of.
+        const current = await privacyGuardApi.session().catch(() => null);
+        if (current && !current.authenticated) { setSession(current); return; }
+        if (!current && hasStatus(cause, 401)) { setSession((previous) => signedOut(previous)); return; }
+      }
+      setAuthError(`Sign out did not complete. ${describe(cause, 'Try again.')}`);
+    }
     finally { setAuthBusy(false); }
   };
 
   const expireSession = useCallback(() => {
-    setSession({ authenticated: false });
+    setSession((previous) => signedOut(previous));
     setAuthRetryAfterSeconds(0);
-    setAuthError('Your operator session has expired. Sign in again to continue.');
+    setAuthError(SESSION_EXPIRED);
   }, []);
+
+  const gate = (
+    <OperatorSessionGate
+      session={session}
+      loading={sessionLoading}
+      busy={authBusy}
+      error={authError}
+      retryAfterSeconds={authRetryAfterSeconds}
+      sessionCheckError={sessionCheckError}
+      onRetrySessionCheck={() => void checkSession()}
+      onLogin={login}
+      onLogout={logout}
+    />
+  );
 
   return (
     <div className="app-shell">
       <AppHeader />
-      <OperatorSessionGate session={session} loading={sessionLoading} busy={authBusy} error={authError} retryAfterSeconds={authRetryAfterSeconds} onLogin={login} onLogout={logout} />
-      {session?.authenticated && <AuthenticatedDashboard authorities={session.authorities ?? []} onSessionExpired={expireSession} />}
+      {session?.authenticated
+        ? <>{gate}<AuthenticatedDashboard session={session} onSessionExpired={expireSession} /></>
+        : <main>{gate}</main>}
     </div>
   );
 }
 
-function AuthenticatedDashboard({ authorities, onSessionExpired }: { authorities: HumanAuthority[]; onSessionExpired: () => void }) {
+function analysisNotice(result: AgentAnalysis, addedToOpenIncident: boolean): string {
+  const subject = addedToOpenIncident ? 'The agent added a new proposal to this incident' : 'The agent produced a proposal';
+  const { action, decision } = result;
+  if (decision.decision === 'DENY') return `${subject}, and Guard runtime policy blocked it before protected egress. No fallback action was created.`;
+  if (isExecutableDecision(action, decision)) {
+    return decision.decision === 'REDACT'
+      ? `${subject}. Guard runtime minimized ${action.action} to an executable minimum; human authorization is still required before protected execution.`
+      : `${subject}. Guard runtime allowed ${action.action}; human authorization is still required before protected execution. ALLOW is not authorization or execution.`;
+  }
+  if (decision.decision === 'REDACT') return `${subject}, and Guard runtime requires further data minimization before it can continue.`;
+  if (!hasProtectedExecutor(action)) return `${subject}. Guard runtime allowed ${action.action}, but no protected executor exists for that action, so nothing can be authorized or executed.`;
+  return `${subject}. Guard runtime allowed ${action.action}, but the result does not satisfy the minimum this protected action needs. Execution remains blocked.`;
+}
+
+function executionNotice(result: RemediationExecution): string {
+  if (result.state === 'COMPLETED') return 'Independent read-back verified the expected external state. Remediation is COMPLETED.';
+  if (result.state === 'PENDING_VERIFICATION') return 'External execution was accepted. Completion is still pending independent verification.';
+  if (result.state === 'UNVERIFIED') return 'The external outcome is unverified. No automatic re-execution will occur; use Verify external state when it is offered.';
+  if (result.state === 'FAILED') return refusalExplanation(result.failureCode);
+  return 'Execution has been claimed and is in progress. A retry will reconcile this claim instead of sending a second side effect.';
+}
+
+function AuthenticatedDashboard({ session, onSessionExpired }: { session: OperatorSession; onSessionExpired: () => void }) {
+  const authorities = session.authorities ?? [];
+  // Without reported authorities the browser cannot narrow anything; the server still enforces every role.
+  const roleBoundaryKnown = authorities.length > 0;
+  const canAnalyze = !roleBoundaryKnown || authorities.includes('ANALYST');
+  const canReadPolicy = authorities.includes('POLICY_ADMIN') || authorities.includes('AUDITOR');
+
   const [view, setView] = useState<DashboardView>('demo');
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
   const [selectedScenarioId, setSelectedScenarioId] = useState(DEFAULT_ENTERPRISE_SCENARIO.id);
   const [incidentScenarioId, setIncidentScenarioId] = useState<string | null>(null);
   const [prompt, setPrompt] = useState(DEFAULT_ENTERPRISE_SCENARIO.prompt);
+  const [promptPrivacyError, setPromptPrivacyError] = useState<string | null>(null);
   const [incident, setIncident] = useState<Incident | null>(null);
   const [actions, setActions] = useState<ActionProposal[]>([]);
   const [selectedAction, setSelectedAction] = useState<ActionProposal | null>(null);
@@ -115,17 +194,27 @@ function AuthenticatedDashboard({ authorities, onSessionExpired }: { authorities
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  /** Bumped whenever another incident or action becomes the one on screen; late responses for the old one are dropped. */
   const selectionGeneration = useRef(0);
+  const workspaceRequest = useRef(0);
+  const workspaceForegroundRequests = useRef(0);
+  const impactRequest = useRef(0);
+  const impactWindow = useRef<BusinessImpactWindow>('retained');
+  const busyRef = useRef(false);
+  busyRef.current = busy;
 
   const selectedScenario = ENTERPRISE_SCENARIOS.find((scenario) => scenario.id === selectedScenarioId) ?? DEFAULT_ENTERPRISE_SCENARIO;
   const incidentScenario = incidentScenarioId ? (ENTERPRISE_SCENARIOS.find((scenario) => scenario.id === incidentScenarioId) ?? null) : null;
-  const scenarioContext = incident ? incidentScenario : selectedScenario;
+  // A scenario describes its own prompt only. Once the text is edited, the result is not labeled with that scenario.
+  const promptMatchesScenario = prompt.trim() === selectedScenario.prompt.trim();
+  const scenarioContext = incident ? incidentScenario : promptMatchesScenario ? selectedScenario : null;
 
   const isCurrentSelection = useCallback((generation?: number) => generation === undefined || selectionGeneration.current === generation, []);
 
   const handleError = useCallback((cause: unknown, fallback: string) => {
-    if (cause instanceof PrivacyGuardApiError && cause.status === 401) { onSessionExpired(); return; }
-    setError(cause instanceof Error ? cause.message : fallback);
+    if (hasStatus(cause, 401)) { onSessionExpired(); return; }
+    setError(describe(cause, fallback));
   }, [onSessionExpired]);
 
   const clearIncidentRuntime = useCallback(() => {
@@ -146,59 +235,79 @@ function AuthenticatedDashboard({ authorities, onSessionExpired }: { authorities
     finally { setStatusLoading(false); }
   }, [handleError]);
 
-  const refreshWorkspace = useCallback(async (): Promise<IncidentWorkspace | null> => {
-    setWorkspaceLoading(true); setWorkspaceError(null);
+  const refreshWorkspace = useCallback(async ({ background = false }: { background?: boolean } = {}): Promise<IncidentWorkspace | null> => {
+    const request = ++workspaceRequest.current;
+    if (!background) {
+      workspaceForegroundRequests.current += 1;
+      setWorkspaceLoading(true); setWorkspaceError(null);
+    }
     try {
       const result = await privacyGuardApi.incidentWorkspace();
-      setWorkspace(result);
+      if (workspaceRequest.current === request) { setWorkspace(result); setWorkspaceError(null); }
       return result;
     } catch (cause) {
-      if (cause instanceof PrivacyGuardApiError && cause.status === 401) onSessionExpired();
-      else setWorkspaceError(cause instanceof Error ? cause.message : 'Incident workspace could not be loaded safely.');
+      if (hasStatus(cause, 401)) onSessionExpired();
+      // A failed background refresh keeps the list on screen; its "Updated" time shows how old it is.
+      else if (!background && workspaceRequest.current === request) setWorkspaceError(describe(cause, 'Incident workspace could not be loaded safely.'));
       return null;
-    } finally { setWorkspaceLoading(false); }
+    } finally {
+      if (!background) {
+        workspaceForegroundRequests.current -= 1;
+        if (workspaceForegroundRequests.current === 0) setWorkspaceLoading(false);
+      }
+    }
   }, [onSessionExpired]);
 
   const refreshBusinessImpact = useCallback(async () => {
+    // The window comes from a ref so that a refresh started by an older render still asks for the window now selected.
+    const request = ++impactRequest.current;
     setBusinessImpactLoading(true); setBusinessImpactError(null);
-    try { setBusinessImpact(await privacyGuardApi.businessImpact(businessImpactWindow)); }
-    catch (cause) {
+    try {
+      const result = await privacyGuardApi.businessImpact(impactWindow.current);
+      if (impactRequest.current === request) setBusinessImpact(result);
+    } catch (cause) {
+      if (impactRequest.current !== request) return;
       setBusinessImpact(null);
-      if (cause instanceof PrivacyGuardApiError && cause.status === 401) onSessionExpired();
-      else setBusinessImpactError(cause instanceof Error ? cause.message : 'Measured control impact could not be loaded safely.');
-    } finally { setBusinessImpactLoading(false); }
-  }, [businessImpactWindow, onSessionExpired]);
+      if (hasStatus(cause, 401)) onSessionExpired();
+      else setBusinessImpactError(describe(cause, 'Measured control impact could not be loaded safely.'));
+    } finally {
+      if (impactRequest.current === request) setBusinessImpactLoading(false);
+    }
+  }, [onSessionExpired]);
 
-  const loadDecision = useCallback(async (currentIncident: Incident, action: ActionProposal, generation?: number) => {
-    if (action.status === 'PENDING') { if (isCurrentSelection(generation)) setDecision(null); return; }
+  const changeBusinessImpactWindow = (window: BusinessImpactWindow) => {
+    impactWindow.current = window;
+    setBusinessImpactWindow(window);
+    void refreshBusinessImpact();
+  };
+
+  /**
+   * Loads a part of the selected action that may legitimately not exist yet (404).
+   * Any other failure is reported instead of being shown as "none".
+   */
+  const loadOptional = useCallback(async <T,>(label: string, load: () => Promise<T>, apply: (value: T | null) => void, generation?: number) => {
     try {
-      const result = await privacyGuardApi.getDecision(currentIncident.id, action.id);
-      if (isCurrentSelection(generation)) setDecision(result);
+      const result = await load();
+      if (isCurrentSelection(generation)) apply(result);
     } catch (cause) {
-      if (cause instanceof PrivacyGuardApiError && cause.status === 401) onSessionExpired();
-      else if (isCurrentSelection(generation)) setDecision(null);
+      if (hasStatus(cause, 401)) { onSessionExpired(); return; }
+      if (!isCurrentSelection(generation)) return;
+      apply(null);
+      if (!hasStatus(cause, 404)) setError(`${label} could not be loaded. ${describe(cause, 'Try again.')}`);
     }
   }, [isCurrentSelection, onSessionExpired]);
 
-  const loadRemediation = useCallback(async (currentIncident: Incident, action: ActionProposal, generation?: number) => {
-    try {
-      const result = await privacyGuardApi.getRemediation(currentIncident.id, action.id);
-      if (isCurrentSelection(generation)) setRemediationExecution(result);
-    } catch (cause) {
-      if (cause instanceof PrivacyGuardApiError && cause.status === 401) onSessionExpired();
-      else if (isCurrentSelection(generation)) setRemediationExecution(null);
-    }
-  }, [isCurrentSelection, onSessionExpired]);
-
-  const loadExecutionTrace = useCallback(async (currentIncident: Incident, action: ActionProposal, generation?: number) => {
-    try {
-      const result = await privacyGuardApi.executionTrace(currentIncident.id, action.id);
-      if (isCurrentSelection(generation)) setExecutionTrace(result);
-    } catch (cause) {
-      if (cause instanceof PrivacyGuardApiError && cause.status === 401) onSessionExpired();
-      else if (isCurrentSelection(generation)) setExecutionTrace([]);
-    }
-  }, [isCurrentSelection, onSessionExpired]);
+  const loadActionState = useCallback(async (currentIncident: Incident, action: ActionProposal, generation?: number) => {
+    const loadDecision = action.status === 'PENDING'
+      // A pending proposal has not been evaluated, so there is no decision to ask for.
+      ? Promise.resolve().then(() => { if (isCurrentSelection(generation)) setDecision(null); })
+      : loadOptional('The policy decision', () => privacyGuardApi.getDecision(currentIncident.id, action.id), setDecision, generation);
+    await Promise.all([
+      loadDecision,
+      loadOptional('The remediation state', () => privacyGuardApi.getRemediation(currentIncident.id, action.id), setRemediationExecution, generation),
+      loadOptional('The execution trace', () => privacyGuardApi.executionTrace(currentIncident.id, action.id), (events) => setExecutionTrace(events ?? []), generation),
+    ]);
+  }, [isCurrentSelection, loadOptional]);
 
   const refreshIncident = useCallback(async (currentIncident: Incident, preferredActionId?: string, generation?: number) => {
     const [currentActions, currentHistory] = await Promise.all([privacyGuardApi.listActions(currentIncident.id), privacyGuardApi.history(currentIncident.id)]);
@@ -206,13 +315,9 @@ function AuthenticatedDashboard({ authorities, onSessionExpired }: { authorities
     setActions(currentActions); setHistory(currentHistory);
     const selected = currentActions.find((item) => item.id === preferredActionId) ?? currentActions.at(-1) ?? null;
     setSelectedAction(selected);
-    if (selected) await Promise.all([
-      loadDecision(currentIncident, selected, generation),
-      loadRemediation(currentIncident, selected, generation),
-      loadExecutionTrace(currentIncident, selected, generation),
-    ]);
-    else if (isCurrentSelection(generation)) { setDecision(null); setRemediationExecution(null); setExecutionTrace([]); }
-  }, [isCurrentSelection, loadDecision, loadExecutionTrace, loadRemediation]);
+    if (selected) await loadActionState(currentIncident, selected, generation);
+    else { setDecision(null); setRemediationExecution(null); setExecutionTrace([]); }
+  }, [isCurrentSelection, loadActionState]);
 
   const removeWorkspaceIncident = useCallback((incidentId: string) => {
     setWorkspace((current) => {
@@ -241,14 +346,14 @@ function AuthenticatedDashboard({ authorities, onSessionExpired }: { authorities
     } catch (cause) {
       if (!isCurrentSelection(generation)) return;
       clearIncidentRuntime();
-      if (cause instanceof PrivacyGuardApiError && cause.status === 401) {
+      if (hasStatus(cause, 401)) {
         onSessionExpired();
-      } else if (cause instanceof PrivacyGuardApiError && cause.status === 404) {
+      } else if (hasStatus(cause, 404)) {
         removeWorkspaceIncident(item.id);
         setSelectedWorkspaceIncidentId(null);
         setNotice('This incident is no longer active and was removed from the workspace. Select another active incident or run a new scenario.');
       } else {
-        setIncidentDetailError(cause instanceof Error ? cause.message : 'Selected incident could not be opened safely.');
+        setIncidentDetailError(describe(cause, 'Selected incident could not be opened safely.'));
       }
     } finally {
       if (isCurrentSelection(generation)) setIncidentDetailLoading(false);
@@ -258,6 +363,7 @@ function AuthenticatedDashboard({ authorities, onSessionExpired }: { authorities
   useEffect(() => {
     let active = true;
     void refreshSystem();
+    void refreshBusinessImpact();
     void (async () => {
       const currentWorkspace = await refreshWorkspace();
       if (!active || !currentWorkspace) return;
@@ -265,34 +371,79 @@ function AuthenticatedDashboard({ authorities, onSessionExpired }: { authorities
       if (current) await openWorkspaceIncident(current);
     })();
     return () => { active = false; selectionGeneration.current += 1; };
-  }, [openWorkspaceIncident, refreshSystem, refreshWorkspace]);
+  }, [openWorkspaceIncident, refreshBusinessImpact, refreshSystem, refreshWorkspace]);
 
-  useEffect(() => { void refreshBusinessImpact(); }, [refreshBusinessImpact]);
+  useEffect(() => {
+    // New incidents arrive from integrations at any time. Re-read the queue quietly, but never while the tab is
+    // hidden or an operation is running: that operation refreshes the queue itself when it finishes.
+    const refreshQuietly = () => {
+      if (document.visibilityState !== 'visible' || busyRef.current) return;
+      void refreshWorkspace({ background: true });
+    };
+    const timer = window.setInterval(refreshQuietly, WORKSPACE_REFRESH_MS);
+    document.addEventListener('visibilitychange', refreshQuietly);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', refreshQuietly); };
+  }, [refreshWorkspace]);
 
   const run = async (operation: () => Promise<void>) => {
-    setBusy(true); setError(null); setNotice(null);
+    setBusy(true); setError(null); setNotice(null); setPromptPrivacyError(null);
     try { await operation(); } catch (cause) { handleError(cause, 'The operation could not be completed safely.'); } finally { setBusy(false); }
   };
 
+  /** A prompt refused by the prompt guard is reported next to the prompt; every other failure goes to the banner. */
+  const requestAnalysis = async (request: () => Promise<AgentAnalysis>): Promise<AgentAnalysis | null> => {
+    try { return await request(); }
+    catch (cause) {
+      if (cause instanceof PrivacyGuardApiError && cause.status === 422 && cause.title === SENSITIVE_PROMPT_TITLE) {
+        setPromptPrivacyError(cause.message);
+        return null;
+      }
+      throw cause;
+    }
+  };
+
+  const showAnalysis = async (result: AgentAnalysis, generation: number, addedToOpenIncident: boolean) => {
+    setAgentAnalysis(result); setRemediationExecution(null); setExecutionTrace([]);
+    setIncident(result.incident); setSelectedAction(result.action); setDecision(result.decision);
+    await Promise.all([refreshIncident(result.incident, result.action.id, generation), refreshBusinessImpact(), refreshWorkspace()]);
+    if (isCurrentSelection(generation)) setNotice(analysisNotice(result, addedToOpenIncident));
+  };
+
+  /** Creates a new incident from the prompt. */
   const analyzeAgentPrompt = (currentPrompt: string) => run(async () => {
     const previousGeneration = selectionGeneration.current;
-    const result = await privacyGuardApi.analyzeAgent(currentPrompt);
+    const scenarioOfPrompt = currentPrompt.trim() === selectedScenario.prompt.trim() ? selectedScenario.id : null;
+    const result = await requestAnalysis(() => privacyGuardApi.analyzeAgent(currentPrompt));
+    if (!result) return;
     if (!isCurrentSelection(previousGeneration)) {
+      // The operator opened something else meanwhile: keep that on screen and only refresh the lists.
       await Promise.all([refreshWorkspace(), refreshBusinessImpact()]);
       return;
     }
-
     const generation = previousGeneration + 1;
     selectionGeneration.current = generation;
     setSelectedWorkspaceIncidentId(result.incident.id);
-    setIncidentScenarioId(selectedScenario.id);
-    setAgentAnalysis(result); setRemediationExecution(null); setIncident(result.incident); setSelectedAction(result.action); setDecision(result.decision);
-    await Promise.all([refreshIncident(result.incident, result.action.id, generation), refreshBusinessImpact(), refreshWorkspace()]);
-    if (!isCurrentSelection(generation)) return;
-    if (result.decision.decision === 'DENY') setNotice('The independent Guard runtime policy blocked the agent proposal before protected egress.');
-    else if (result.decision.decision === 'REDACT') setNotice('Guard runtime requires data minimization before the proposal can continue.');
-    else setNotice('Guard runtime policy allowed the proposal to continue. ALLOW is not authorization or execution.');
+    setIncidentDetailError(null);
+    setIncidentScenarioId(scenarioOfPrompt);
+    await showAnalysis(result, generation, false);
   });
+
+  /** Adds an agent proposal to the incident that is open, whatever its origin. */
+  const analyzeInOpenIncident = (currentPrompt: string) => run(async () => {
+    if (!incident) return;
+    const generation = selectionGeneration.current;
+    const result = await requestAnalysis(() => privacyGuardApi.analyzeAgentInIncident(incident.id, currentPrompt));
+    if (!result) return;
+    if (!isCurrentSelection(generation)) {
+      await Promise.all([refreshWorkspace(), refreshBusinessImpact()]);
+      return;
+    }
+    await showAnalysis(result, generation, true);
+  });
+
+  const askAgentForRemediation = () => {
+    if (incidentScenario?.remediationPrompt) void analyzeInOpenIncident(incidentScenario.remediationPrompt);
+  };
 
   const selectScenario = (scenario: EnterpriseScenarioDefinition) => {
     selectionGeneration.current += 1;
@@ -302,37 +453,11 @@ function AuthenticatedDashboard({ authorities, onSessionExpired }: { authorities
     setIncidentDetailError(null);
     setIncidentDetailLoading(false);
     setPrompt(scenario.prompt);
+    setPromptPrivacyError(null);
     clearIncidentRuntime();
     setError(null);
     setNotice(`${scenario.title} loaded with synthetic demo data. No API call or authorization has occurred yet.`);
   };
-
-  const askAgentForRemediation = () => run(async () => {
-    if (!incident || !incidentScenario?.remediationPrompt) return;
-    const generation = selectionGeneration.current;
-    const result = await privacyGuardApi.analyzeAgentInIncident(incident.id, incidentScenario.remediationPrompt);
-    if (!isCurrentSelection(generation)) {
-      await Promise.all([refreshWorkspace(), refreshBusinessImpact()]);
-      return;
-    }
-    setAgentAnalysis(result);
-    setRemediationExecution(null);
-    setIncident(result.incident);
-    setSelectedAction(result.action);
-    setDecision(result.decision);
-    await Promise.all([refreshIncident(result.incident, result.action.id, generation), refreshBusinessImpact(), refreshWorkspace()]);
-    if (!isCurrentSelection(generation)) return;
-
-    if (result.decision.decision === 'DENY') {
-      setNotice('The agent produced a new remediation proposal, but Guard runtime denied it. No fallback action was created.');
-    } else if (result.decision.decision === 'REDACT') {
-      setNotice('The agent produced a new remediation proposal, but Guard runtime requires further minimization. No fallback action was created.');
-    } else if (result.action.action !== 'revoke-credential') {
-      setNotice(`Guard runtime allowed the agent proposal for ${result.action.action}, but protected execution in this demo exists only for revoke-credential. No fallback action was created.`);
-    } else {
-      setNotice('The agent proposed a credential revocation and Guard runtime allowed it. Human authorization is still required before protected execution.');
-    }
-  });
 
   const retryEvaluation = () => run(async () => {
     if (!incident || !selectedAction) return;
@@ -350,21 +475,13 @@ function AuthenticatedDashboard({ authorities, onSessionExpired }: { authorities
     if (isCurrentSelection(generation)) setNotice('Human authorization recorded. Protected execution still requires the bound executor and one-time proof.');
   });
 
-  const executionNotice = (result: RemediationExecution) => {
-    if (result.state === 'COMPLETED') return 'Independent read-back verified the expected external state. Remediation is COMPLETED.';
-    if (result.state === 'PENDING_VERIFICATION') return 'External execution was accepted. Completion is still pending independent verification.';
-    if (result.state === 'UNVERIFIED') return 'The external outcome is unverified. No automatic re-execution will occur; use Verify external state when an operation id is available.';
-    if (result.state === 'FAILED') return 'Execution failed without verified completion. Review the audit trail before creating a new action.';
-    return 'Execution has been claimed and is in progress. A retry will reconcile this claim instead of sending a second side effect.';
-  };
-
   const execute = () => run(async () => {
     if (!incident || !selectedAction) return;
     const generation = selectionGeneration.current;
     const result = await privacyGuardApi.executeRemediation(incident.id, selectedAction.id);
     if (isCurrentSelection(generation)) setRemediationExecution(result);
     await Promise.all([refreshIncident(incident, selectedAction.id, generation), refreshBusinessImpact(), refreshWorkspace()]);
-    if (isCurrentSelection(generation)) setNotice(executionNotice(result));
+    if (isCurrentSelection(generation)) reportExecution(result);
   });
 
   const verifyExternalState = () => run(async () => {
@@ -373,8 +490,14 @@ function AuthenticatedDashboard({ authorities, onSessionExpired }: { authorities
     const result = await privacyGuardApi.verifyRemediation(incident.id, selectedAction.id);
     if (isCurrentSelection(generation)) setRemediationExecution(result);
     await Promise.all([refreshIncident(incident, selectedAction.id, generation), refreshBusinessImpact(), refreshWorkspace()]);
-    if (isCurrentSelection(generation)) setNotice(executionNotice(result));
+    if (isCurrentSelection(generation)) reportExecution(result);
   });
+
+  // A remediation that did not complete is reported as a problem, never in the success banner.
+  const reportExecution = (result: RemediationExecution) => {
+    if (result.state === 'FAILED' || result.state === 'UNVERIFIED') setError(executionNotice(result));
+    else setNotice(executionNotice(result));
+  };
 
   const selectAction = (action: ActionProposal) => {
     const generation = selectionGeneration.current + 1;
@@ -384,11 +507,8 @@ function AuthenticatedDashboard({ authorities, onSessionExpired }: { authorities
     setDecision(null);
     setRemediationExecution(null);
     setExecutionTrace([]);
-    if (incident) void Promise.all([
-      loadDecision(incident, action, generation),
-      loadRemediation(incident, action, generation),
-      loadExecutionTrace(incident, action, generation),
-    ]);
+    setError(null);
+    if (incident) void loadActionState(incident, action, generation);
   };
 
   const retrySelectedIncident = () => {
@@ -396,90 +516,103 @@ function AuthenticatedDashboard({ authorities, onSessionExpired }: { authorities
     if (selected) void openWorkspaceIncident(selected);
   };
 
-  const canReadPolicy = authorities.includes('POLICY_ADMIN') || authorities.includes('AUDITOR');
-  const showSafePath = Boolean(incidentScenario?.remediationPrompt) && decision?.decision === 'DENY' && Boolean(incident);
+  const showSafePath = canAnalyze && Boolean(incidentScenario?.remediationPrompt) && decision?.decision === 'DENY' && Boolean(incident);
 
   return (
     <>
       <DashboardTabs active={view} onChange={setView} showPolicy={canReadPolicy} />
-      {error && <div className="feedback feedback-error" role="alert">{error}</div>}
-      {notice && <div className="feedback feedback-success" role="status">{notice}</div>}
+      <main>
+        <DashboardFeedback error={error} notice={notice} onDismissError={() => setError(null)} onDismissNotice={() => setNotice(null)} />
 
-      {view === 'demo' && (
-        <>
-          <TrustFlowSummary
-            agentAnalysis={agentAnalysis}
-            decision={decision}
-            selectedAction={selectedAction}
-            remediationExecution={remediationExecution}
+        {view === 'demo' && (
+          <>
+            <TrustFlowSummary
+              agentAnalysis={agentAnalysis}
+              decision={decision}
+              selectedAction={selectedAction}
+              remediationExecution={remediationExecution}
+              systemStatus={systemStatus}
+              statusLoading={statusLoading}
+              busy={busy}
+              onRetryEvaluation={canAnalyze ? () => void retryEvaluation() : undefined}
+            />
+            <details className="readiness-disclosure">
+              <summary>System readiness details</summary>
+              <SystemStatusBar status={systemStatus} loading={statusLoading} onRefresh={() => void refreshSystem()} />
+            </details>
+            <BusinessOutcomeSummary
+              scenario={scenarioContext}
+              incident={incident}
+              selectedAction={selectedAction}
+              decision={decision}
+              remediationExecution={remediationExecution}
+              agentAnalysis={agentAnalysis}
+            />
+            <ControlImpactSummary
+              impact={businessImpact}
+              loading={businessImpactLoading}
+              error={businessImpactError}
+              window={businessImpactWindow}
+              onWindowChange={changeBusinessImpactWindow}
+            />
+            <IncidentWorkspaceQueue
+              workspace={workspace}
+              selectedIncidentId={selectedWorkspaceIncidentId}
+              loading={workspaceLoading}
+              error={workspaceError}
+              detailLoading={incidentDetailLoading}
+              detailError={incidentDetailError}
+              onSelect={(item) => void openWorkspaceIncident(item)}
+              onRefresh={() => { void refreshWorkspace(); }}
+              onRetrySelected={retrySelectedIncident}
+            />
+            <div className="dashboard-grid">
+              <div className="dashboard-main">
+                <EnterpriseScenarioCatalog selectedId={selectedScenarioId} busy={busy} onSelect={selectScenario} />
+                <AgentPromptPanel
+                  busy={busy}
+                  prompt={prompt}
+                  privacyError={promptPrivacyError}
+                  canAnalyze={canAnalyze}
+                  editedFromScenario={!promptMatchesScenario}
+                  openIncidentTitle={incident?.title ?? null}
+                  onPromptChange={(value) => { setPrompt(value); setPromptPrivacyError(null); }}
+                  onAnalyze={(value) => void analyzeAgentPrompt(value)}
+                  onAnalyzeInOpenIncident={(value) => void analyzeInOpenIncident(value)}
+                />
+                <AgentProposalPanel analysis={agentAnalysis} />
+                {!incidentDetailLoading && (!incident ? <EmptyState /> : <>
+                  <IncidentSummary incident={incident} />
+                  {showSafePath && <NextRequiredAction busy={busy} onAskAgent={askAgentForRemediation} />}
+                  <div className="two-column"><ActionProposalPanel actions={actions} selectedActionId={selectedAction?.id ?? null} onSelect={selectAction} /><DecisionPanel decision={decision} /></div>
+                  <RemediationPanel session={session} action={selectedAction} decision={decision} execution={remediationExecution} busy={busy} onAuthorize={() => void authorize()} onExecute={() => void execute()} onVerify={() => void verifyExternalState()} />
+                </>)}
+              </div>
+              <aside className="dashboard-side" aria-label="Live activity">
+                <ExecutionTrace events={executionTrace} action={selectedAction} />
+                <AuditTrail incidentId={incident?.id ?? null} events={history} onSessionExpired={onSessionExpired} />
+              </aside>
+            </div>
+          </>
+        )}
+
+        {view === 'policy' && canReadPolicy && <PolicyEditor canEdit={authorities.includes('POLICY_ADMIN')} onSessionExpired={onSessionExpired} />}
+
+        {view === 'presentation' && (
+          <ExecutiveDemoView
+            scenario={scenarioContext}
             systemStatus={systemStatus}
             statusLoading={statusLoading}
-            busy={busy}
-            onRetryEvaluation={() => void retryEvaluation()}
-          />
-          <details className="readiness-disclosure">
-            <summary>System readiness details</summary>
-            <SystemStatusBar status={systemStatus} loading={statusLoading} onRefresh={() => void refreshSystem()} />
-          </details>
-          <BusinessOutcomeSummary
-            scenario={scenarioContext}
-            incident={incident}
+            agentAnalysis={agentAnalysis}
             selectedAction={selectedAction}
             decision={decision}
             remediationExecution={remediationExecution}
-            agentAnalysis={agentAnalysis}
+            businessImpact={businessImpact}
+            businessImpactLoading={businessImpactLoading}
+            businessImpactError={businessImpactError}
           />
-          <ControlImpactSummary
-            impact={businessImpact}
-            loading={businessImpactLoading}
-            error={businessImpactError}
-            window={businessImpactWindow}
-            onWindowChange={setBusinessImpactWindow}
-          />
-          <IncidentWorkspaceQueue
-            workspace={workspace}
-            selectedIncidentId={selectedWorkspaceIncidentId}
-            loading={workspaceLoading}
-            error={workspaceError}
-            detailLoading={incidentDetailLoading}
-            detailError={incidentDetailError}
-            onSelect={(item) => void openWorkspaceIncident(item)}
-            onRetry={() => { void refreshWorkspace(); }}
-            onRetrySelected={retrySelectedIncident}
-          />
-          <main className="dashboard-grid">
-            <div className="dashboard-main">
-              <EnterpriseScenarioCatalog selectedId={selectedScenarioId} busy={busy} onSelect={selectScenario} />
-              <AgentPromptPanel busy={busy} prompt={prompt} onPromptChange={setPrompt} onAnalyze={analyzeAgentPrompt} />
-              <AgentProposalPanel analysis={agentAnalysis} />
-              {!incidentDetailLoading && (!incident ? <EmptyState /> : <>
-                <IncidentSummary incident={incident} />
-                {showSafePath && <NextRequiredAction busy={busy} onAskAgent={() => void askAgentForRemediation()} />}
-                <div className="two-column"><ActionProposalPanel actions={actions} selectedActionId={selectedAction?.id ?? null} onSelect={selectAction} /><DecisionPanel decision={decision} /></div>
-                <RemediationPanel action={selectedAction} decision={decision} execution={remediationExecution} busy={busy} onAuthorize={authorize} onExecute={execute} onVerify={verifyExternalState} />
-              </>)}
-            </div>
-            <aside className="dashboard-side" aria-label="Live activity"><ExecutionTrace events={executionTrace} action={selectedAction} /><AuditTrail events={history} /></aside>
-          </main>
-        </>
-      )}
-
-      {view === 'policy' && canReadPolicy && <PolicyEditor canEdit={authorities.includes('POLICY_ADMIN')} onSessionExpired={onSessionExpired} />}
-
-      {view === 'presentation' && (
-        <ExecutiveDemoView
-          scenario={scenarioContext}
-          systemStatus={systemStatus}
-          statusLoading={statusLoading}
-          agentAnalysis={agentAnalysis}
-          selectedAction={selectedAction}
-          decision={decision}
-          remediationExecution={remediationExecution}
-          businessImpact={businessImpact}
-          businessImpactLoading={businessImpactLoading}
-          businessImpactError={businessImpactError}
-        />
-      )}
+        )}
+      </main>
     </>
   );
 }

@@ -9,6 +9,7 @@
 .policy-input:disabled { opacity: .65; }
 textarea.policy-input { resize: vertical; line-height: 1.45; }
 .policy-action-list { display: grid; gap: .8rem; }
+.policy-list-hint { margin-top: .8rem; }
 .policy-action { display: grid; gap: .7rem; margin: 0; padding: .85rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--surface-1); }
 .policy-action legend { padding: 0 .35rem; color: var(--brand); font-weight: var(--font-weight-display); }
 .policy-field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
@@ -24,6 +25,11 @@ textarea.policy-input { resize: vertical; line-height: 1.45; }
 .policy-diff-added strong { color: var(--success); }
 .policy-diff-removed strong { color: var(--danger); }
 .policy-diff-changed strong { color: var(--warning); }
+.policy-confirm { display: grid; gap: .6rem; padding: .85rem; border: 1px solid var(--warning-border); border-radius: var(--radius-sm); background: var(--warning-soft); color: var(--warning-text-strong); }
+.policy-confirm p { margin: 0; }
+.policy-confirm .agent-prompt-actions { margin-top: 0; }
+.policy-review + .agent-prompt-actions + .policy-confirm { margin-top: .75rem; }
+.policy-history .policy-confirm { flex: 1 1 320px; }
 .policy-history { display: grid; gap: .5rem; margin: 0; padding: 0; list-style: none; }
 .policy-history li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .7rem .8rem; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--surface-1); }
 .policy-history li > div { display: grid; gap: .2rem; min-width: 0; }

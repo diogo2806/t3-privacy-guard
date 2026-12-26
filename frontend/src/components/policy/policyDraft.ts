@@ -50,7 +50,7 @@ export function emptyDraftAction(): DraftAction {
   return { key: nextKey(), name: '', purpose: '', fields: '', hosts: '', verifiedEmail: false, requiresHost: false, requiresHumanAuthorization: true };
 }
 
-/** guard-runtime normalizes and sorts on its side; this only shapes the document it validates. */
+/** Guard runtime normalizes and sorts on its side; this only shapes the document it validates. */
 export function fromDraft(draft: PolicyDraft): PolicyDocument {
   const actions: Record<string, PolicyActionRule> = {};
   for (const action of draft.actions) {
@@ -66,7 +66,7 @@ export function fromDraft(draft: PolicyDraft): PolicyDocument {
   return { version: draft.version.trim(), actions };
 }
 
-/** Problems the form can catch before asking guard-runtime, which remains the authority on validity. */
+/** Problems the form can catch before asking Guard runtime, which remains the authority on validity. */
 export function draftProblems(draft: PolicyDraft): string[] {
   const problems: string[] = [];
   if (!draft.version.trim()) problems.push('Give the new version a name.');

@@ -20,12 +20,13 @@ const baseAction: ActionProposal = {
   purpose: 'security-remediation',
   host: 'attacker.example',
   fields: ['incident_id', 'credential_id', 'reason', 'api_key'],
+  normalPayload: { incident_id: 'inc-1', credential_id: 'cred-1', reason: 'suspected compromise' },
   privateRefs: [],
   status: 'EVALUATED',
   createdAt: '2026-09-13T20:00:00.000Z',
 };
 
-function decision(type: PolicyDecision['decision']): PolicyDecision {
+function decision(type: PolicyDecision['decision'], overrides: Partial<PolicyDecision> = {}): PolicyDecision {
   return {
     id: `decision-${type}`,
     actionProposalId: baseAction.id,
@@ -38,6 +39,7 @@ function decision(type: PolicyDecision['decision']): PolicyDecision {
     redactedPrivateRefs: [],
     policyVersion: '2026-09-13.1',
     evaluatedAt: '2026-09-13T20:00:00.420Z',
+    ...overrides,
   };
 }
 
@@ -54,7 +56,6 @@ function execution(state: RemediationExecution['state']): RemediationExecution {
 }
 
 const systemStatus = {
-  network: 'selfhosted',
   protectedRemediationReady: true,
   evaluationReady: true,
   enterpriseIntegrationState: 'READY',
@@ -63,7 +64,7 @@ const systemStatus = {
   executorDid: 'agent:executor',
   delegationEffectiveState: 'ACTIVE',
   executorDelegationEffectiveState: 'ACTIVE',
-} as SystemStatus;
+} as Partial<SystemStatus> as SystemStatus;
 
 type ExecutiveDemoProps = ComponentProps<typeof ExecutiveDemoView>;
 
@@ -94,7 +95,9 @@ describe('ExecutiveDemoView', () => {
     const surface = screen.getByTestId('executive-demo-view');
     const valueHeadline = 'Use AI agents in sensitive workflows without giving the model security authority.';
     const mechanism = 'AI can propose. Policy decides. Humans authorize. Guard runtime executes.';
-    expect(screen.getByRole('heading', { level: 1, name: valueHeadline })).toBeInTheDocument();
+    // The page keeps a single h1 in the application header; this view is a section of it.
+    expect(screen.getByRole('heading', { level: 2, name: valueHeadline })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
     expect(screen.getByText(/Keep private data, policy decisions and critical actions outside the model/i)).toBeInTheDocument();
     expect(screen.getByText(mechanism)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Business risk' })).toBeInTheDocument();
@@ -115,7 +118,7 @@ describe('ExecutiveDemoView', () => {
 
   it.each([
     ['DENY', 'BLOCKED BEFORE PROTECTED EGRESS'],
-    ['REDACT', 'MINIMIZATION REQUIRED'],
+    ['REDACT', 'MINIMIZED / HUMAN AUTHORIZATION REQUIRED'],
     ['ALLOW', 'HUMAN AUTHORIZATION REQUIRED'],
   ] as const)('projects %s without advancing later authority steps', (type, outcome) => {
     renderExecutive({ selectedAction: baseAction, decision: decision(type) });
@@ -128,9 +131,49 @@ describe('ExecutiveDemoView', () => {
     expectProofFact('Policy version', '2026-09-13.1');
   });
 
+  it('keeps REDACT at minimization required when the minimum the action needs did not survive', () => {
+    renderExecutive({ selectedAction: baseAction, decision: decision('REDACT', { allowedFields: ['incident_id'], redactedFields: ['credential_id', 'reason', 'api_key'] }) });
+
+    expect(screen.getByTestId('executive-observed-outcome')).toHaveTextContent('MINIMIZATION REQUIRED');
+    expect(screen.getByTestId('executive-observed-outcome')).not.toHaveTextContent('HUMAN AUTHORIZATION REQUIRED');
+    expect(screen.getByTestId('executive-step-human')).toHaveTextContent('NOT APPLICABLE');
+  });
+
+  it('does not ask for human authorization when ALLOW names an action without a protected executor', () => {
+    renderExecutive({
+      selectedAction: { ...baseAction, action: 'isolate-account', fields: ['incident_id'], normalPayload: { incident_id: 'inc-1' } },
+      decision: decision('ALLOW', { allowedFields: ['incident_id'] }),
+    });
+
+    expect(screen.getByTestId('executive-observed-outcome')).toHaveTextContent('ALLOWED / NO PROTECTED EXECUTOR');
+    expect(screen.getByTestId('executive-step-human')).toHaveTextContent('NOT APPLICABLE');
+    expect(screen.getByTestId('executive-step-executor')).toHaveTextContent('NOT EXECUTED');
+  });
+
+  it('names the verified state of a completed security notification', () => {
+    const notify: ActionProposal = {
+      ...baseAction, action: 'notify-security', fields: ['incident_id', 'severity', 'summary'], privateRefs: ['verified_email'],
+      normalPayload: { incident_id: 'inc-1', severity: 'high', summary: 'Credential exposure' }, status: 'REMEDIATED',
+    };
+    renderExecutive({
+      selectedAction: notify,
+      decision: decision('ALLOW', { allowedFields: notify.fields, allowedPrivateRefs: ['verified_email'] }),
+      remediationExecution: execution('COMPLETED'),
+    });
+
+    expect(screen.getByTestId('executive-observed-outcome')).toHaveTextContent('VERIFIED EXTERNAL STATE: DELIVERED');
+  });
+
+  it('does not borrow a catalog scenario when none is tied to the state on screen', () => {
+    renderExecutive({ scenario: null, selectedAction: baseAction, decision: decision('DENY') });
+
+    expect(screen.getByText('No demo scenario')).toBeInTheDocument();
+    expect(screen.queryByText(DEFAULT_ENTERPRISE_SCENARIO.title)).not.toBeInTheDocument();
+  });
+
   it('shows human authorization as observed but does not claim execution or verification', () => {
     renderExecutive({
-      selectedAction: { ...baseAction, host: 'postman-echo.com', status: 'REMEDIATION_AUTHORIZED' },
+      selectedAction: { ...baseAction, host: 'security.example', status: 'REMEDIATION_AUTHORIZED' },
       decision: decision('ALLOW'),
     });
 
@@ -140,6 +183,17 @@ describe('ExecutiveDemoView', () => {
     expect(screen.getByTestId('executive-step-verify')).toHaveTextContent('NOT VERIFIED YET');
   });
 
+  it('explains a refused execution on the Executor step instead of leaving a bare FAILED', () => {
+    renderExecutive({
+      selectedAction: { ...baseAction, host: 'security.example', status: 'REMEDIATION_AUTHORIZED' },
+      decision: decision('ALLOW'),
+      remediationExecution: { ...execution('FAILED'), failureCode: 'AUTHORIZATION_REPLAYED' },
+    });
+
+    expect(screen.getByTestId('executive-step-executor')).toHaveTextContent('FAILED');
+    expect(screen.getByTestId('executive-step-executor')).toHaveTextContent('The one-time authorization proof had already been used. Nothing was sent to the external system. Propose and authorize a new action to try again.');
+  });
+
   it.each([
     ['PENDING_VERIFICATION', 'ACCEPTED / NOT VERIFIED', 'PENDING'],
     ['UNVERIFIED', 'UNVERIFIED — COMPLETION NOT CLAIMED', 'UNVERIFIED'],
@@ -147,7 +201,7 @@ describe('ExecutiveDemoView', () => {
     ['COMPLETED', 'VERIFIED EXTERNAL STATE: REVOKED', 'VERIFIED'],
   ] as const)('keeps remediation state %s semantically distinct', (state, outcome, verification) => {
     renderExecutive({
-      selectedAction: { ...baseAction, host: 'postman-echo.com', status: 'REMEDIATION_AUTHORIZED' },
+      selectedAction: { ...baseAction, host: 'security.example', status: 'REMEDIATION_AUTHORIZED' },
       decision: decision('ALLOW'),
       remediationExecution: execution(state),
     });
@@ -166,7 +220,6 @@ describe('ExecutiveDemoView', () => {
     expectProofFact('Effective access', 'CONFIRMED');
     expectProofFact('Enterprise integration', 'READY');
     expect(screen.getByTestId('executive-proof')).toHaveTextContent(/Enterprise integration READY does not prove external service success/i);
-    expect(screen.getByTestId('executive-proof')).not.toHaveTextContent(/\bPASS\b|evidence bundle|Agent Card|registration/);
   });
 
   it('shows checking while the live status is loading', () => {

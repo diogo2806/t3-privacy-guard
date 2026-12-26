@@ -1,6 +1,6 @@
 # Privacy Guard
 
-A control layer between AI agents and the systems they act on. The agent may propose an action; a separate trust runtime decides whether it is allowed, strips it to the minimum data, waits for an authenticated human, performs it with credentials the agent never sees, and only calls it done after reading the result back from the target system.
+A control layer between AI agents and the systems they act on. The agent may propose an action; a policy engine the agent cannot influence decides whether it is allowed, strips it to the minimum data, waits for an authenticated human, performs it with credentials the agent never sees, and only calls it done after reading the result back from the target system.
 
 It is demonstrated on security incident response (revoke a leaked credential, notify the security contact), but the pattern applies wherever an agent can trigger something with sensitive data or privileged access: identity and HR workflows, finance and compliance operations, support agents, autonomous enterprise agents.
 
@@ -11,68 +11,76 @@ Agents get enough context and credentials to be useful. That couples two things 
 Privacy Guard breaks that coupling:
 
 - The model gets a narrow proposal surface: action, resource, purpose, destination host, field names, logical private references. It cannot set a decision, an identity, a capability, payload values or a secret.
-- Policy is evaluated by a different process with its own credentials.
+- Policy is evaluated by the guard runtime, which the model never talks to.
 - Private values travel as references (`verified_email`) and are resolved only in the outbound call.
+- Payload values are derived from the stored incident and the approved resource (`credential:<id>`, `account:<id>`), not written by the model.
 - An HTTP 2xx is not completion. `COMPLETED` requires an independent read-back of the expected state.
 
 ## Architecture
 
-Two services:
+Two containers and nothing else: a **frontend** (the dashboard) and a **backend** (the API, with the guard runtime inside it).
 
 ```text
-             browser (dashboard)           external agents (MCP)
-                     \                            /
-                      v                          v
+        browser (dashboard)              external agents (MCP)
+                \                               /
+                 v                             v
    +--------------------------------------------------------------+
-   | app  (Spring Boot, one image)                                |
-   |  dashboard · operator sessions · incidents · AI proposals    |
-   |  human authorization (signs one-time capability) · audit     |
-   |  MCP endpoint /mcp                                           |
+   | frontend  (nginx, frontend/Dockerfile)                       |
+   |  dashboard static files                                      |
+   |  forwards /api, /mcp, sign-in and /actuator to the backend   |
    +--------------------------------------------------------------+
-        | proposal token: evaluate only                | executor token: execute + verify only
-        v                                              v
+                                  |
+                                  v
    +--------------------------------------------------------------+
-   | guard-runtime  (Spring Boot, separate process)               |
-   |  policy · capability verification · replay protection        |
-   |  minimized protected egress · independent read-back          |
-   |  private config: security API URL/key, verified email        |
-   |  hash-chained activity log                                   |
+   | backend  (Spring Boot, backend/Dockerfile, one process)      |
+   |                                                              |
+   |  operator sessions · incidents · AI proposals                |
+   |  human authorization · audit · MCP endpoint /mcp             |
+   |                         |                                    |
+   |                         v  in-process calls                  |
+   |  guard runtime (module)                                      |
+   |   policy · capability verification · replay protection       |
+   |   minimized protected egress · independent read-back         |
+   |   private config: security API URL/key, verified email       |
+   |   hash-chained activity log                                  |
    +--------------------------------------------------------------+
-                                   |
-                                   v
-                       security API (your tooling)
+                                  |
+                                  v
+                      security API (your tooling)
 ```
 
-- [`guard-runtime/`](guard-runtime/README.md): the trust runtime. Holds the policy, the private values and the security API credentials. It is the only component that can cause a side effect.
-- `backend/` + `frontend/`: the app. The backend serves the dashboard build, the REST API and the MCP endpoint, and calls the AI provider. The root `Dockerfile` builds both into one image.
+- `backend/`: the API, the MCP endpoint, the AI client and the guard runtime module (`br.com.privacyguard.runtime`), which holds the policy, the private values and the security API credentials and is the only code that can cause a side effect.
+- `frontend/`: the dashboard. Its image serves the built files with nginx and forwards every backend path to the backend container, so the browser and external agents use one address and the backend needs no public port.
 
-The app never holds the security API key or the verified email; guard-runtime never holds the capability signing key or talks to the AI model.
+Inside the process the guard runtime keeps its own boundary: the rest of the app reaches it only through three internal callers with fixed grants (the proposal caller may only evaluate, the executor may only execute and verify, the policy administrator may only manage the policy), every call is recorded in its activity log, and an execution needs a one-time signed capability bound to what the human approved.
+
+What this does **not** give you is process isolation: the guard runtime and the rest of the app share one process, one environment and one operator. The security API key and the verified email are kept out of the database, the AI prompt, the API responses and the logs, but anyone who controls the process or its environment can read them. See [Limits](#limits).
 
 ## Two scenarios
 
-**Compromised agent.** A prompt injection makes the model propose sending `api_key` to `attacker.example`. guard-runtime returns `DENY` with a reason code. Nothing leaves; there is no override the model can send.
+**Compromised agent.** A prompt injection makes the model propose sending `api_key` to `attacker.example`. The guard runtime returns `DENY` with a reason code. Nothing leaves; there is no override the model can send.
 
 **Legitimate remediation.**
 
 ```text
 AI proposes the minimum action + destination A
-  -> guard-runtime policy: ALLOW, or REDACT that drops unnecessary fields
+  -> guard runtime policy: ALLOW, or REDACT that drops unnecessary fields
   -> authenticated human authorizes the exact action and destination A
   -> app signs a short-lived one-time capability bound to: action, decision, destination A,
      field set, trusted payload hash, private references, policy version/hash, executor id
-  -> guard-runtime: verifies the capability, burns its nonce, checks the configured
-     destination still equals A, re-checks the current policy, sends only surviving fields
-  -> PENDING_VERIFICATION
+  -> guard runtime: verifies the capability, checks the configured destination still equals A,
+     re-checks the current policy, burns the nonce, sends only surviving fields
   -> independent read-back
        expected state observed  -> COMPLETED
        ambiguous / mismatch     -> UNVERIFIED (never re-executed automatically)
+       refused before sending   -> FAILED with the reason (nothing left the app)
 ```
 
-For `revoke-credential` the expected state is `REVOKED`; for `notify-security` it is `DELIVERED` with `recipient_resolved=true`.
+For `revoke-credential` the expected state is `REVOKED`; for `notify-security` it is `DELIVERED` with `recipient_resolved=true`. A `FAILED` action is final: nothing is retried, and trying again means proposing and authorizing a new action.
 
 ## The AI agent
 
-"Ask agent" sends the operator's prompt to any OpenAI-compatible chat-completions endpoint: OpenAI, Azure OpenAI, a gateway in front of Claude or Gemini, or a local model behind Ollama or vLLM. The call forces one structured tool call, `propose_privacy_guard_action`; the result is validated strictly (allowed keys only; `decision`, `allow`, `credential`, identities and similar keys are rejected) before anything is stored. A prompt that contains a literal credential, token or personal data is rejected before it reaches the provider.
+"Analyze with agent" sends the operator's prompt to any OpenAI-compatible chat-completions endpoint: OpenAI, Azure OpenAI, a proxy in front of Claude or Gemini, or a local model behind Ollama or vLLM. The call forces one structured tool call, `propose_privacy_guard_action`; the result is validated strictly (allowed keys only; `decision`, `allow`, `credential`, identities and similar keys are rejected) before anything is stored. A prompt that contains a literal credential, token or personal data is rejected before it reaches the provider.
 
 The AI is optional. Scenarios and manual proposals work with `AI_PROVIDER=disabled`.
 
@@ -82,7 +90,7 @@ Agents you already run (Claude, Copilot, internal agents) can use Privacy Guard 
 
 | Tool | What it does |
 |---|---|
-| `privacy.contract_identity` | Trust runtime id and version |
+| `privacy.contract_identity` | Guard runtime id and version |
 | `privacy.evaluate_action` | Policy decision for a proposed action, with redactions and reason code |
 | `privacy.verify_remediation` | Independent read-back of a remediation |
 
@@ -92,30 +100,30 @@ MCP exposes evaluation and read-back only. Human authorization and protected exe
 
 The application carries the logical reference `verified_email`, never the address:
 
-| Component | Sees the plaintext |
+| Where | Sees the plaintext |
 |---|---|
 | AI model | no |
 | Browser | no |
-| app (API, database, audit) | no |
-| guard-runtime | only while building the outbound request |
+| Database, audit trail, API responses, logs | no |
+| Guard runtime module | only while building the outbound request |
 | Security API | yes, as the intended recipient |
 
-Upstream responses are reduced to bounded metadata; an `operation_id` must be an opaque ASCII identifier, so a reflected address cannot come back disguised as metadata. This does not cover free text an operator types: the prompt guard is a best-effort filter for obvious literals.
+Upstream responses are reduced to bounded metadata; an `operation_id` must be an opaque ASCII identifier and an observed state a short closed token, so a reflected address cannot come back disguised as metadata. This does not cover free text an operator types: the prompt guard is a best-effort filter for obvious literals.
 
 ## Policy
 
-The policy is a JSON document enforced by guard-runtime (example: [`deploy/local/policy.json`](deploy/local/policy.json)). Each action declares its purpose, allowed fields, allowed hosts, allowed private references, whether a host is required and whether human authorization is required. Every decision carries `policyVersion` and `policyHash`, and the capability binds them, so an approval cannot be reused after the policy changes: guard-runtime refuses it before any external call and the remediation ends as `FAILED` with `POLICY_CHANGED_AFTER_AUTHORIZATION`.
+The policy is a JSON document enforced by the guard runtime (example: [`deploy/local/policy.json`](deploy/local/policy.json); the image's seed is [`backend/policy/privacy-guard-policy.json`](backend/policy/privacy-guard-policy.json)). Each action declares its purpose, allowed fields, allowed hosts, allowed private references, whether a host is required and whether human authorization is required. Every decision carries `policyVersion` and `policyHash`, and the capability binds them, so an approval cannot be reused after the policy changes: the guard runtime refuses it before any external call and the remediation ends as `FAILED` with `POLICY_CHANGED_AFTER_AUTHORIZATION`.
 
 ### Policy editor
 
-With `GUARD_RUNTIME_POLICY_DIR` set, guard-runtime keeps the policy as immutable versions plus a hash-chained history (checked at startup), and the dashboard's **Policy** tab becomes an editor:
+With `GUARD_RUNTIME_POLICY_DIR` set (the image's default), the policy is kept as immutable versions plus a hash-chained history (checked at startup), and the dashboard's **Policy** tab is an editor:
 
-- edit the rules per action, see the changes against the active version, ask guard-runtime to validate the draft, then publish it under a new version name;
+- edit the rules per action, see the changes against the active version, validate the draft, then publish it under a new version name;
 - publishing sends the hash of the version being edited, so two administrators cannot overwrite each other's change;
-- any earlier version can be made active again with a rollback;
-- the history records each change, the human who requested it (as reported by the app) and the guard-runtime caller that made it.
+- any earlier version can be made active again with a rollback, after its content is checked against the hash recorded when it was published;
+- the history records each change and the human who requested it.
 
-The app reaches these functions with a third guard-runtime caller granted only `manage-policy` (`GUARD_RUNTIME_POLICY_ADMIN_TOKEN`). Without a policy directory, the file is the policy and the tab is read-only; with one, the file only seeds a version that was never published, so keeping policy in Git and restarting still works.
+Without a policy directory, the file is the policy and the tab is read-only; with one, the file only seeds a version that was never published, so keeping policy in Git and restarting still works.
 
 Some rules cannot be relaxed by the document: secret fields (`api_key`, passwords, tokens, private keys) are always denied, unknown actions, purposes, hosts and references fail closed, and sizes are bounded.
 
@@ -130,19 +138,21 @@ Current vocabulary:
 
 ## Human governance
 
-Five application roles: `ANALYST` (incidents, agent analysis, proposals), `APPROVER` (authorizes remediation), `EXECUTOR` (executes and verifies), `AUDITOR` (read-only, including the policy) and `POLICY_ADMIN` (publishes and rolls back policy versions). With single sign-on (OpenID Connect: Entra ID, Okta, Keycloak...) the roles come from the provider's groups through `OIDC_ROLE_MAPPING`, MFA is the provider's, and local accounts can be switched off. With `ENTERPRISE_SOD_ENABLED=true` each role is a distinct account (the policy administrator is optional) and the account that authorized a remediation can never execute or verify it. Without it, a single operator account holds all roles; the dashboard labels that mode as local/demo.
+Five application roles: `ANALYST` (incidents, agent analysis, proposals), `APPROVER` (authorizes remediation), `EXECUTOR` (executes and verifies), `AUDITOR` (read-only, including the policy) and `POLICY_ADMIN` (publishes and rolls back policy versions). With single sign-on (OpenID Connect: Entra ID, Okta, Keycloak...) the roles come from the provider's groups through `OIDC_ROLE_MAPPING`, MFA is the provider's, and local accounts can be switched off. With `ENTERPRISE_SOD_ENABLED=true` the account that authorized a remediation can never execute or verify it, whatever roles it holds; with local accounts each role is then a distinct account (the policy administrator is optional). Without it, a single operator account may hold all roles; the dashboard labels that mode as local/demo.
 
 ## Audit
 
 - **App:** every audit event is chained per incident with HMAC-SHA-256 (`AUDIT_INTEGRITY_KEY`), with an authenticated chain head, so edits, insertions, reordering and tail deletion in the database are detected. This is tamper-evident, not tamper-proof: someone holding both the database and the key can forge it.
-- **guard-runtime:** an append-only, hash-chained activity log of every function call; a broken chain stops startup.
+- **Guard runtime:** an append-only, hash-chained activity log of every function call; a broken chain stops startup.
 - The incident's audit view reconciles both: each local event that claims a runtime call must match that call's sequence, function, hash and caller.
+
+Server logs carry `[trace=<id>]`, the same id returned in the `X-Trace-Id` response header, and never include request bodies, secrets or the verified email.
 
 `GET /api/business-impact?window=retained|24h|7d` reports measured outcomes only: blocked rate, verified completion rate, median decision and verified-outcome latency, redacted field counts. Missing data is shown as not observed, never as zero, and nothing is converted into money.
 
 ## Running
 
-With Docker (two containers):
+With Docker (two containers, backend and frontend):
 
 ```bash
 cd deploy/local
@@ -152,7 +162,7 @@ docker compose up --build
 
 Then open http://localhost:8088. See [`deploy/local/README.md`](deploy/local/README.md).
 
-Without Docker, the end-to-end check builds everything, starts both services and drives both remediations to `COMPLETED`:
+Without Docker, the end-to-end check builds everything, starts the backend and drives both remediations to `COMPLETED` through its API:
 
 ```bash
 scripts/selfhosted-e2e.sh
@@ -165,11 +175,9 @@ npm --prefix frontend run dev
 ```
 
 All settings, with comments, are in [`.env.example`](.env.example). For production read the
-[production guide](docs/production.md) (PostgreSQL, single sign-on, TLS between services, secrets, metrics, backups);
+[production guide](docs/production.md) (PostgreSQL, single sign-on, secrets, metrics, backups);
 the [EasyPanel guide](deploy/easypanel/README.md) walks through one concrete deployment, and the
 [security API contract](docs/security-api.md) is what connects Privacy Guard to your own tooling.
-
-CI (`.github/workflows/ci.yml`) runs all test suites, the end-to-end check and both image builds on every push.
 
 ## API
 
@@ -178,46 +186,50 @@ CI (`.github/workflows/ci.yml`) runs all test suites, the end-to-end check and b
 | `/api/auth/*` | browser | Login, session, CSRF, logout |
 | `/api/incidents/**` | operator roles | Incidents, proposals, evaluation, authorization, execution, verification, trace, audit evidence |
 | `/api/agent/analyze` | `ANALYST` | Ask the AI agent for a proposal |
-| `/api/system/status` | operators | Runtime reachability, caller grants, policy and integration readiness |
+| `/api/system/status` | operators | Guard runtime readiness, policy and integration readiness |
 | `/api/business-impact`, `/api/incident-workspace` | operators | Measured outcomes and the incident queue |
 | `/api/policy/**` | `POLICY_ADMIN` (`AUDITOR` reads) | Active policy, history, validate, publish, roll back |
 | `/api/integrations/incidents` | intake token | Machine-to-machine incident intake (off by default) |
-| `/api/security/remediation/{execute,verify}` | `SECURITY_API_KEY` | Built-in security adapter used by the local stack |
+| `/api/security/remediation/{execute,verify}` | `SECURITY_API_KEY` | Built-in security API simulator used by the local stack |
 | `/mcp` | `MCP_TOKEN` | MCP endpoint for external agents |
 
 ## Repository
 
 | Path | Contents |
 |---|---|
-| `guard-runtime/` | Trust runtime (Java 21, Spring Boot) |
-| `backend/` | App API, MCP, AI client (Java 21, Spring Boot) |
+| `backend/` | App API, MCP, AI client and the guard runtime module (Java 21, Spring Boot) |
+| `backend/policy/` | Seed policy packaged in the image |
 | `frontend/` | Dashboard (React, TypeScript, Vite) |
 | `privacy-conformance/` | Corpus of sensitive literals (and near misses) the data minimizer is tested against |
 | `deploy/local/` | Compose stack, local policy and secret generator |
+| `deploy/easypanel/` | EasyPanel walkthrough |
+| `docs/` | Production guide and security API contract |
 | `scripts/selfhosted-e2e.sh` | End-to-end check without Docker |
-| `Dockerfile` | App image: dashboard build + backend jar |
+| `backend/Dockerfile` | Backend image: the jar and the seed policy |
+| `frontend/Dockerfile` | Frontend image: the dashboard build behind nginx (`frontend/nginx/`) |
 
 ## Build and test
 
 Requirements: Java 21, Maven, Node 22+.
 
 ```bash
-mvn -f guard-runtime/pom.xml test
 mvn -f backend/pom.xml test
-npm --prefix frontend install
+npm --prefix frontend ci
 npm --prefix frontend test
 npm --prefix frontend run typecheck
+docker build -t privacy-guard-backend backend
+docker build -t privacy-guard-frontend frontend
 ```
 
 ## Limits
 
-- One guard-runtime instance per tenant; its replay store, activity log and policy versions are local files. Horizontal scaling needs a shared transactional store.
-- Services authenticate each other with static bearer tokens, optionally inside mutual TLS; workload identity (SPIFFE, cloud IAM) is not supported.
-- One private value (`verified_email`) and one security API per runtime, and two executable actions (`revoke-credential`, `notify-security`). Your tooling connects through the [security API contract](docs/security-api.md); a new kind of executable action needs code in guard-runtime.
+- The backend process holds everything but the dashboard files. The guard runtime is a module, not a separate service: there is no process, credential or network boundary between it and the code that talks to the AI model. Controlling the process or its environment means controlling the policy engine and its secrets.
+- One instance per tenant: the replay store, activity log and policy versions are local files. Horizontal scaling needs a shared transactional store.
+- One private value (`verified_email`) and one security API, and two executable actions (`revoke-credential`, `notify-security`). Your tooling connects through the [security API contract](docs/security-api.md); a new kind of executable action needs code in the guard runtime.
+- The built-in security API is a simulator: it records the expected state and changes nothing outside the app. Real remediation needs your own security API.
 - No independent penetration test has been run yet.
-- Without confidential computing, trust rests on process, credential and operator separation.
 - An idempotency key is sent with every protected call, but exactly-once delivery depends on the target system honouring it.
 
 ## History
 
-The project started as a competition entry running its policy as a Rust/WASM contract on Terminal 3. That version is kept under the git tags `competition-final` and `dual-runtime`; the current code has no dependency on it.
+The project started as a competition entry running its policy as a Rust/WASM contract on Terminal 3 (git tags `competition-final` and `dual-runtime`), then ran the policy engine as a separate Java service. Some wire and storage field names (`agent_did`, `executor_did`, `contract_id`) were kept from those versions so existing activity logs and audit chains stay readable.

@@ -13,27 +13,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  guard-runtime:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: maven
-      - run: mvn -B -f guard-runtime/pom.xml verify
-
   backend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
-      # Includes the PostgreSQL migration test (embedded PostgreSQL, no Docker needed).
+      # Includes the guard runtime module and the PostgreSQL migration test (embedded PostgreSQL, no Docker needed).
       - run: mvn -B -f backend/pom.xml verify
 
   frontend:
@@ -42,11 +31,11 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
@@ -54,8 +43,8 @@ jobs:
   end-to-end:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -63,46 +52,42 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      # Both services as processes: revocation and notification to COMPLETED, MCP, policy versioning, no secret in logs.
+      # The backend as a local process: revocation and notification to COMPLETED, MCP, policy versioning, no secret in
+      # logs; the dashboard bundle is built and checked.
       - run: bash scripts/selfhosted-e2e.sh
 
   images:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: [backend, frontend]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3
-      - name: Build the app image (dashboard + backend)
+      - name: Build the ${{ matrix.image }} image
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: Dockerfile
+          context: ${{ matrix.image }}
           push: false
-          cache-from: type=gha,scope=app
-          cache-to: type=gha,mode=max,scope=app
-      - name: Build the guard-runtime image
-        uses: docker/build-push-action@v6
-        with:
-          context: guard-runtime
-          file: guard-runtime/Dockerfile
-          push: false
-          cache-from: type=gha,scope=guard-runtime
-          cache-to: type=gha,mode=max,scope=guard-runtime
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
 
-  # Optional: deploy only after everything above passed. Turn off EasyPanel's auto-deploy on push and add the
-  # services' deploy webhook URLs as the repository secrets EASYPANEL_DEPLOY_HOOK_RUNTIME and EASYPANEL_DEPLOY_HOOK_APP.
+  # Optional: deploy only after everything above passed. Turn off EasyPanel's auto-deploy on push and add each
+  # service's deploy webhook URL as a repository secret: EASYPANEL_DEPLOY_HOOK_BACKEND and EASYPANEL_DEPLOY_HOOK_FRONTEND.
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [guard-runtime, backend, frontend, end-to-end, images]
+    needs: [backend, frontend, end-to-end, images]
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger EasyPanel deploys
+      - name: Trigger the EasyPanel deploys
         env:
-          RUNTIME_HOOK: ${{ secrets.EASYPANEL_DEPLOY_HOOK_RUNTIME }}
-          APP_HOOK: ${{ secrets.EASYPANEL_DEPLOY_HOOK_APP }}
+          BACKEND_HOOK: ${{ secrets.EASYPANEL_DEPLOY_HOOK_BACKEND }}
+          FRONTEND_HOOK: ${{ secrets.EASYPANEL_DEPLOY_HOOK_FRONTEND }}
         run: |
-          if [ -z "$RUNTIME_HOOK" ] && [ -z "$APP_HOOK" ]; then
-            echo "No EasyPanel deploy hooks configured; nothing to trigger."
+          if [ -z "$BACKEND_HOOK" ] && [ -z "$FRONTEND_HOOK" ]; then
+            echo "No EasyPanel deploy hook configured; nothing to trigger."
             exit 0
           fi
-          if [ -n "$RUNTIME_HOOK" ]; then curl -fsS -X POST "$RUNTIME_HOOK" > /dev/null; echo "guard-runtime deploy triggered"; fi
-          if [ -n "$APP_HOOK" ]; then curl -fsS -X POST "$APP_HOOK" > /dev/null; echo "app deploy triggered"; fi
+          # Backend first: the frontend only forwards to it.
+          if [ -n "$BACKEND_HOOK" ]; then curl -fsS -X POST "$BACKEND_HOOK" > /dev/null; echo "backend deploy triggered"; fi
+          if [ -n "$FRONTEND_HOOK" ]; then curl -fsS -X POST "$FRONTEND_HOOK" > /dev/null; echo "frontend deploy triggered"; fi

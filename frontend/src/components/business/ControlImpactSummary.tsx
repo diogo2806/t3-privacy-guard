@@ -9,8 +9,10 @@ interface Props {
   impact: BusinessImpact | null;
   loading: boolean;
   error: string | null;
-  window: BusinessImpactWindow;
+  /** Window currently selected. Used only by the selector, so it goes together with onWindowChange. */
+  window?: BusinessImpactWindow;
   onWindowChange?: (window: BusinessImpactWindow) => void;
+  /** One-line projection of the same aggregate, without the window selector. */
   compact?: boolean;
 }
 
@@ -44,7 +46,7 @@ export function ControlImpactSummary({ impact, loading, error, window, onWindowC
     return (
       <section className="control-impact-compact" aria-labelledby="control-impact-compact-title" data-testid="control-impact-compact">
         <div className="control-impact-compact-heading">
-          <div><p className="eyebrow">Measured control impact</p><h2 id="control-impact-compact-title">Observed runtime outcomes</h2></div>
+          <div><p className="eyebrow">Measured control impact</p><h3 id="control-impact-compact-title">Observed runtime outcomes</h3></div>
           {impact && <span>{impact.window === 'RETAINED' ? 'RETAINED DATA' : impact.window}</span>}
         </div>
         {stateMessage ? (
@@ -67,7 +69,7 @@ export function ControlImpactSummary({ impact, loading, error, window, onWindowC
   }
 
   return (
-    <Surface className="business-outcome-card control-impact-card" elevated aria-labelledby="control-impact-title">
+    <Surface className="business-outcome-card control-impact-card" aria-labelledby="control-impact-title">
       <SectionHeader
         eyebrow="Measured control impact"
         title="Observed value of the control"

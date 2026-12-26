@@ -1,13 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  privacyGuardApi,
-  type ActionProposal,
-  type OperatorSession,
-  type PolicyDecision,
-  type RemediationExecution,
-} from '../../services/privacyGuardApi';
+import type { ActionProposal, OperatorSession, PolicyDecision, RemediationExecution } from '../../services/privacyGuardApi';
 import { RemediationPanel } from './RemediationPanel';
 
 const authorizedAction: ActionProposal = {
@@ -44,9 +38,10 @@ function session(username: string, authorities: OperatorSession['authorities'], 
   return { authenticated: true, username, authorities, enterpriseSeparationOfDuties: enterprise };
 }
 
-function renderPanel(action: ActionProposal, execution: RemediationExecution | null = null) {
+function renderPanel(operatorSession: OperatorSession, action: ActionProposal, execution: RemediationExecution | null = null) {
   render(
     <RemediationPanel
+      session={operatorSession}
       action={action}
       decision={{ ...decision, actionProposalId: action.id }}
       execution={execution}
@@ -65,8 +60,7 @@ afterEach(() => {
 
 describe('RemediationPanel human authority', () => {
   it('does not expose approval to an EXECUTOR-only session', () => {
-    vi.spyOn(privacyGuardApi, 'currentSession').mockReturnValue(session('executor-01', ['EXECUTOR']));
-    renderPanel({
+    renderPanel(session('executor-01', ['EXECUTOR']), {
       ...authorizedAction,
       status: 'EVALUATED',
       remediationAuthorizedBy: null,
@@ -78,24 +72,21 @@ describe('RemediationPanel human authority', () => {
   });
 
   it('allows a different EXECUTOR principal to start an already authorized remediation', () => {
-    vi.spyOn(privacyGuardApi, 'currentSession').mockReturnValue(session('executor-01', ['EXECUTOR']));
-    renderPanel(authorizedAction);
+    renderPanel(session('executor-01', ['EXECUTOR']), authorizedAction);
 
     expect(screen.getByRole('button', { name: 'Execute protected credential revocation' })).toBeInTheDocument();
     expect(screen.getByText('NOT YET PROVEN')).toBeInTheDocument();
   });
 
   it('blocks the approving principal from executing even when it also has EXECUTOR authority', () => {
-    vi.spyOn(privacyGuardApi, 'currentSession').mockReturnValue(session('approver-01', ['APPROVER', 'EXECUTOR']));
-    renderPanel(authorizedAction);
+    renderPanel(session('approver-01', ['APPROVER', 'EXECUTOR']), authorizedAction);
 
     expect(screen.getByRole('alert')).toHaveTextContent(/same principal authorized the remediation/i);
     expect(screen.queryByRole('button', { name: 'Execute protected credential revocation' })).not.toBeInTheDocument();
   });
 
   it('shows confirmed separation only from persisted non-equal execution provenance', () => {
-    vi.spyOn(privacyGuardApi, 'currentSession').mockReturnValue(session('auditor-01', ['AUDITOR']));
-    renderPanel(authorizedAction, {
+    renderPanel(session('auditor-01', ['AUDITOR']), authorizedAction, {
       incidentId: authorizedAction.incidentId,
       actionId: authorizedAction.id,
       requestId: authorizedAction.requestId,

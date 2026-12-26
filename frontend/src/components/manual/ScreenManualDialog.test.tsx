@@ -14,22 +14,24 @@ describe('ScreenManualDialog', () => {
     expect(trigger).toHaveTextContent('Screen Manual');
     await user.click(trigger);
 
-    const dialog = screen.getByRole('dialog', { name: 'Incident Response Dashboard' });
+    const dialog = screen.getByRole('dialog', { name: 'Privacy Guard dashboard' });
     const closeButton = screen.getByRole('button', { name: 'Close Screen Manual' });
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(dialog).toHaveTextContent('Screen Manual');
     expect(screen.getByRole('heading', { name: 'Purpose' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Trust runtime' })).toBeInTheDocument();
-    expect(dialog).toHaveTextContent(/Guard runtime.*self-hosted.*policy.*one-time human-authorization capability.*independent read-back.*hash-chained activity log/i);
-    expect(dialog).toHaveTextContent(/Proposal Agent and the Protected Executor are separate callers.*explicit function grants/i);
-    expect(dialog).toHaveTextContent(/credential and the verified email are held only by Guard runtime and resolved at egress/i);
+    expect(dialog).toHaveTextContent(/Guard runtime.*runs inside the application server.*not reachable over the network.*policy.*one-time human-authorization capability.*independent read-back.*hash-chained activity log/i);
+    expect(dialog).toHaveTextContent(/Proposal Agent and the Protected Executor are distinct callers with explicit function grants/i);
+    expect(dialog).toHaveTextContent(/credential and the verified email are read only by Guard runtime's protected egress/i);
+    // The manual describes one application: no second service, token or environment of its own.
+    expect(dialog).not.toHaveTextContent(/separate (service|process|callers)|own token|its own environment|Java backend/i);
     expect(screen.getByRole('heading', { name: 'Areas, fields and actions' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Human access and permissions' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Executive Demo' })).toBeInTheDocument();
     expect(dialog).toHaveTextContent(/projection of the same runtime state.*does not create a parallel incident.*authorization.*execution.*evidence path/i);
     expect(dialog).toHaveTextContent(/business problem.*observed outcome.*measured operational impact.*authority mechanism.*technical proof/i);
     expect(dialog).toHaveTextContent(/AI can propose\. Policy decides\. Humans authorize\. Guard runtime executes\..*Trust path/i);
-    expect(dialog).toHaveTextContent(/BLOCKED BEFORE PROTECTED EGRESS.*MINIMIZATION REQUIRED.*HUMAN AUTHORIZATION REQUIRED/i);
+    expect(dialog).toHaveTextContent(/BLOCKED BEFORE PROTECTED EGRESS.*MINIMIZATION REQUIRED.*MINIMIZED \/ HUMAN AUTHORIZATION REQUIRED.*ALLOWED \/ NO PROTECTED EXECUTOR/i);
     expect(dialog).toHaveTextContent(/AUTHORIZED \/ NOT EXECUTED.*ACCEPTED \/ NOT VERIFIED/i);
     expect(dialog).toHaveTextContent(/Proof at a glance.*live SystemStatus/i);
     expect(dialog).toHaveTextContent(/GUARD RUNTIME LIVE \/ READY.*protected remediation ready.*Enterprise integration READY/i);
@@ -47,7 +49,7 @@ describe('ScreenManualDialog', () => {
     expect(dialog).toHaveTextContent(/Financial ROI is NOT MEASURED/i);
     expect(dialog).toHaveTextContent(/Retained.*24 hours.*7 days/i);
     expect(screen.getByText('Callers, function grants and effective authorization')).toBeInTheDocument();
-    expect(dialog).toHaveTextContent(/Effective Guard runtime access.*caller's own authenticated token/i);
+    expect(dialog).toHaveTextContent(/Effective Guard runtime access.*caller's own identity/i);
     expect(dialog).toHaveTextContent(/evaluate-action.*execute-remediation.*verify-remediation/i);
     expect(dialog).toHaveTextContent(/Confirmed.*Denied.*Unknown/i);
     expect(screen.getByText('Readiness')).toBeInTheDocument();
@@ -58,11 +60,11 @@ describe('ScreenManualDialog', () => {
     expect(dialog).toHaveTextContent(/PII-free/i);
     expect(screen.getByText('Policy, minimization, human authorization and execution')).toBeInTheDocument();
     expect(dialog).toHaveTextContent(/one-time.*v2.*Ed25519/i);
-    expect(dialog).toHaveTextContent(/Guard runtime execution proof check.*execute-remediation.*Executor caller's token/i);
+    expect(dialog).toHaveTextContent(/Guard runtime execution proof check.*execute-remediation.*as the Executor caller/i);
     expect(dialog).toHaveTextContent(/Before reading the security endpoint configuration or credential.*Guard runtime verifies signature.*nonce/i);
     expect(dialog).toHaveTextContent(/does not claim that Guard runtime verified the human's civil identity/i);
     expect(dialog).toHaveTextContent(/notify-security.*incident_id.*severity.*summary.*verified_email/i);
-    expect(dialog).toHaveTextContent(/browser, model, and Java backend carry only the logical reference verified_email/i);
+    expect(dialog).toHaveTextContent(/browser, the model, and the application's API and database carry only the logical reference verified_email/i);
     expect(dialog).toHaveTextContent(/profile marker is created exclusively inside Guard runtime/i);
     expect(dialog).toHaveTextContent(/Resolved plaintext.*protected egress.*authorized external service.*not returned/i);
     expect(dialog).toHaveTextContent(/DELIVERED.*recipient_resolved=true/i);
@@ -75,7 +77,9 @@ describe('ScreenManualDialog', () => {
     expect(dialog).toHaveTextContent(/evaluate-action must identify the Proposal Agent.*execute-remediation.*verify-remediation.*Protected Executor/i);
     expect(dialog).toHaveTextContent(/COMPLETED/i);
     expect(screen.getByRole('heading', { name: 'Messages and error states' })).toBeInTheDocument();
-    expect(dialog).not.toHaveTextContent(/Agent Card|A2A|WASM|Rust|checkDelegation|Member grant|credit|gateway|DID/);
+    expect(dialog).toHaveTextContent(/Add proposal to open incident/);
+    expect(dialog).toHaveTextContent(/every 30 seconds while the tab is visible/);
+    expect(dialog).not.toHaveTextContent(/SCHEDULED|Enterprise SoD|local\/demo/);
     expect(screen.queryByRole('heading', { name: /evidence/i })).not.toBeInTheDocument();
     expect(closeButton).toHaveFocus();
 

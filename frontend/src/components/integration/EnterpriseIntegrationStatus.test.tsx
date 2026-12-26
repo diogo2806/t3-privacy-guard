@@ -16,7 +16,6 @@ function status(
   const ready = state === 'READY';
   const unknown = state === 'UNKNOWN';
   return {
-    network: 'selfhosted',
     protectedRemediationReady: true,
     enterpriseIntegrationState: state,
     enterpriseIntegrationDiagnosticCode: diagnosticCode,
@@ -92,10 +91,10 @@ describe('EnterpriseIntegrationStatus', () => {
     expect(screen.getByText(/active protected policy could not be read from Guard runtime/i)).toBeInTheDocument();
   });
 
-  it('explains an unreachable Guard runtime with its allowlisted diagnostic', () => {
+  it('explains an unavailable Guard runtime with its allowlisted diagnostic', () => {
     render(<EnterpriseIntegrationStatus status={status('UNKNOWN')} loading={false} />);
     expect(screen.getByText('TRUST_RUNTIME_UNAVAILABLE')).toBeInTheDocument();
-    expect(screen.getByText(/Guard runtime could not be reached, so readiness could not be confirmed/)).toBeInTheDocument();
+    expect(screen.getByText(/Guard runtime is unavailable, so readiness could not be confirmed/)).toBeInTheDocument();
     expect(screen.getByText('Operational protected workflow').parentElement).toHaveTextContent('NOT READY');
   });
 
@@ -106,7 +105,7 @@ describe('EnterpriseIntegrationStatus', () => {
     render(<EnterpriseIntegrationStatus status={olderStatus} loading={false} />);
 
     expect(screen.getByText('TRUST_RUNTIME_UNAVAILABLE')).toBeInTheDocument();
-    expect(screen.getByText(/Guard runtime could not be reached/i)).toBeInTheDocument();
+    expect(screen.getByText(/Guard runtime is unavailable/i)).toBeInTheDocument();
   });
 
   it('explains unconfirmed Executor grants', () => {

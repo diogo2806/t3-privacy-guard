@@ -4,7 +4,7 @@ import type {
   EnterpriseIntegrationState,
   SystemStatus,
 } from '../../services/privacyGuardApi';
-import { StatusPill, type PillState } from '../status/StatusPill';
+import { StatusBadge, type StateTone } from '../ui/StatusBadge';
 
 interface Props {
   status: SystemStatus | null;
@@ -17,25 +17,25 @@ const DIAGNOSTIC_COPY: Record<Exclude<EnterpriseIntegrationDiagnosticCode, 'NONE
   PRIVATE_CONFIGURATION_UNAVAILABLE: 'The protected execution configuration could not be read from Guard runtime.',
   ENDPOINT_CONFIGURATION_INVALID: 'A protected execution endpoint is invalid or is not an HTTPS endpoint.',
   DELEGATION_UNAVAILABLE: 'Protected Executor function grants could not be confirmed.',
-  TRUST_RUNTIME_UNAVAILABLE: 'Guard runtime could not be reached, so readiness could not be confirmed.',
+  TRUST_RUNTIME_UNAVAILABLE: 'Guard runtime is unavailable, so readiness could not be confirmed.',
 };
 
-function integrationPillState(state?: EnterpriseIntegrationState): PillState {
+function integrationStateTone(state?: EnterpriseIntegrationState): StateTone {
   if (state === 'READY') return 'ok';
   if (state === 'INCOMPLETE') return 'pending';
   return 'off';
 }
 
 function booleanPill(value: boolean | null | undefined, loading: boolean) {
-  if (loading) return <StatusPill state="pending" label="Checking" />;
-  if (value == null) return <StatusPill state="off" label="Unknown" />;
-  return <StatusPill state={value ? 'ok' : 'off'} label={value ? 'Yes' : 'No'} />;
+  if (loading) return <StatusBadge tone="pending">Checking</StatusBadge>;
+  if (value == null) return <StatusBadge tone="off">Unknown</StatusBadge>;
+  return <StatusBadge tone={value ? 'ok' : 'off'}>{value ? 'Yes' : 'No'}</StatusBadge>;
 }
 
 function adapterPill(value: boolean | undefined, loading: boolean) {
-  if (loading) return <StatusPill state="pending" label="Checking" />;
-  if (value === undefined) return <StatusPill state="off" label="Unknown" />;
-  return <StatusPill state={value ? 'ok' : 'off'} label={value ? 'Configured' : 'Not configured'} />;
+  if (loading) return <StatusBadge tone="pending">Checking</StatusBadge>;
+  if (value === undefined) return <StatusBadge tone="off">Unknown</StatusBadge>;
+  return <StatusBadge tone={value ? 'ok' : 'off'}>{value ? 'Configured' : 'Not configured'}</StatusBadge>;
 }
 
 function observedHost(host: string | null | undefined, state: EnterpriseIntegrationState) {
@@ -67,7 +67,7 @@ export function EnterpriseIntegrationStatus({ status, loading }: Props) {
               : 'This is a read-only configuration and authorization check. It does not execute a remediation and does not claim endpoint health.'}
           </p>
         </div>
-        <StatusPill state={loading ? 'pending' : integrationPillState(integrationState)} label={loading ? 'CHECKING' : integrationState} />
+        <StatusBadge tone={loading ? 'pending' : integrationStateTone(integrationState)}>{loading ? 'CHECKING' : integrationState}</StatusBadge>
       </div>
 
       <div className="status-grid">
@@ -79,7 +79,7 @@ export function EnterpriseIntegrationStatus({ status, loading }: Props) {
         <div className="status-item"><ShieldCheck aria-hidden="true" /><div><span>Policy allows verification host</span>{booleanPill(status?.enterprisePolicyAllowsVerificationHost, loading)}</div></div>
         <div className="status-item"><ShieldCheck aria-hidden="true" /><div><span>Executor grant allows execution host</span>{booleanPill(status?.enterpriseExecutorDelegationAllowsExecutionHost, loading)}</div></div>
         <div className="status-item"><ShieldCheck aria-hidden="true" /><div><span>Executor grant allows verification host</span>{booleanPill(status?.enterpriseExecutorDelegationAllowsVerificationHost, loading)}</div></div>
-        <div className="status-item"><BadgeCheck aria-hidden="true" /><div><span>Operational protected workflow</span><StatusPill state={loading ? 'pending' : operational ? 'ok' : 'off'} label={loading ? 'CHECKING' : operational ? 'READY' : 'NOT READY'} /></div></div>
+        <div className="status-item"><BadgeCheck aria-hidden="true" /><div><span>Operational protected workflow</span><StatusBadge tone={loading ? 'pending' : operational ? 'ok' : 'off'}>{loading ? 'CHECKING' : operational ? 'READY' : 'NOT READY'}</StatusBadge></div></div>
       </div>
 
       <div className="status-meta">

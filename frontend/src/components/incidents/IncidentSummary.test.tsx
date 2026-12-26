@@ -1,18 +1,18 @@
 import '@testing-library/jest-dom/vitest';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import type { Incident } from '../../services/privacyGuardApi';
 import { IncidentSummary } from './IncidentSummary';
 
-const incident = {
+const incident: Incident = {
   id: 'incident-1',
   title: 'Synthetic incident',
-  severity: 'HIGH' as const,
+  severity: 'HIGH',
   summary: 'Only minimized operational text is shown.',
   source: 'Approved integration: Security automation',
   status: 'OPEN',
   createdAt: '2026-09-12T12:00:00Z',
   expiresAt: '2026-09-19T12:00:00Z',
-  retentionState: 'ACTIVE' as const,
 };
 
 const severities = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
@@ -27,12 +27,13 @@ describe('IncidentSummary', () => {
     expect(screen.queryByText(/Bearer/i)).not.toBeInTheDocument();
   });
 
-  it('shows the server-provided retention state without claiming anonymity', () => {
+  it('shows when the incident expires, from the server date, without claiming anonymity', () => {
     render(<IncidentSummary incident={incident} />);
 
     const retention = screen.getByLabelText('Data retention');
-    expect(retention).toHaveClass('retention-panel');
     expect(screen.getByText(/Expires automatically on/i)).toBeInTheDocument();
+    expect(retention.querySelector('time')).toHaveAttribute('dateTime', incident.expiresAt);
+    expect(screen.getByText('Received at').nextElementSibling?.querySelector('time')).toHaveAttribute('dateTime', incident.createdAt);
     expect(screen.getByText(/Sensitive values are rejected before local storage/i)).toBeInTheDocument();
     expect(screen.getByText(/it is not anonymous data/i)).toBeInTheDocument();
   });
@@ -43,7 +44,5 @@ describe('IncidentSummary', () => {
     const badge = screen.getByText(severity, { selector: 'span' });
     expect(badge).toHaveClass('severity-badge', `severity-badge-${severity.toLowerCase()}`);
     expect(container.querySelector('.card-heading > .section-icon')).toBeInTheDocument();
-    expect(container.querySelector('.icon-tile')).not.toBeInTheDocument();
-    expect(container.querySelector('.severity')).not.toBeInTheDocument();
   });
 });

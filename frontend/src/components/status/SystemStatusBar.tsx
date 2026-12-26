@@ -1,23 +1,18 @@
 import { KeyRound, RefreshCw, Server, Shield, UserRoundCog } from 'lucide-react';
 import type { DelegationState, EffectiveDelegationState, SystemStatus } from '../../services/privacyGuardApi';
 import { EnterpriseIntegrationStatus } from '../integration/EnterpriseIntegrationStatus';
-import { StatusPill, type PillState } from './StatusPill';
+import { Button } from '../ui/Button';
+import { StatusBadge, type StateTone } from '../ui/StatusBadge';
 
 interface Props { status: SystemStatus | null; loading: boolean; onRefresh: () => void; }
 
-function memberPillState(state?: DelegationState): PillState {
-  if (state === 'ACTIVE') return 'ok';
-  if (state === 'SCHEDULED') return 'pending';
-  return 'off';
-}
-
-function memberLabel(state?: DelegationState): string {
-  if (state === 'SCHEDULED') return 'Scheduled';
+function grantLabel(state?: DelegationState): string {
+  if (state === 'ACTIVE') return 'Granted';
   if (state === 'NOT_GRANTED') return 'Not granted';
-  return state ?? 'UNKNOWN';
+  return 'Unknown';
 }
 
-function effectivePillState(state?: EffectiveDelegationState): PillState {
+function effectiveTone(state?: EffectiveDelegationState): StateTone {
   return state === 'ACTIVE' ? 'ok' : 'off';
 }
 
@@ -27,20 +22,21 @@ function effectiveLabel(state?: EffectiveDelegationState): string {
   return 'Unknown';
 }
 
+function list(values: string[] | undefined, empty: string): string {
+  return values?.length ? values.join(', ') : empty;
+}
+
 export function SystemStatusBar({ status, loading, onRefresh }: Props) {
   const runtimeReady = Boolean(status?.protectedRemediationReady);
   const evaluationOnly = Boolean(status?.evaluationReady && !status.protectedRemediationReady);
-  const scheduled = status?.delegationMemberState === 'SCHEDULED' || status?.executorDelegationMemberState === 'SCHEDULED';
-  const overallState: PillState = loading || scheduled ? 'pending' : runtimeReady ? 'ok' : evaluationOnly ? 'pending' : 'off';
+  const overallTone: StateTone = loading ? 'pending' : runtimeReady ? 'ok' : evaluationOnly ? 'pending' : 'off';
   const overallLabel = loading
     ? 'Checking Guard runtime controls'
     : runtimeReady
       ? 'Guard runtime controls ready'
       : evaluationOnly
         ? 'Evaluation ready · execution blocked'
-        : scheduled
-          ? 'Scheduled'
-          : 'Guard runtime controls incomplete';
+        : 'Guard runtime controls incomplete';
 
   return (
     <>
@@ -55,48 +51,38 @@ export function SystemStatusBar({ status, loading, onRefresh }: Props) {
                 ? 'Guard runtime confirmed the exact function grants required for Proposal evaluation and Protected Executor remediation.'
                 : evaluationOnly
                   ? 'Proposal evaluation is effectively authorized, but protected remediation is not ready.'
-                  : scheduled
-                    ? 'A function grant exists, but its authorization window has not begun. Effective access remains unavailable.'
-                    : 'One or more Guard runtime controls are unavailable or denied. A function grant alone never makes an operation ready.'}</p>
+                  : 'One or more Guard runtime controls are unavailable or denied. A function grant alone never makes an operation ready.'}</p>
           </div>
-          <StatusPill state={overallState} label={overallLabel} />
+          <StatusBadge tone={overallTone}>{overallLabel}</StatusBadge>
         </div>
 
         <div className="status-footer">
           <p>{status?.message ?? 'Live operational details have not been loaded yet.'}</p>
-          <button className="button button-ghost" type="button" onClick={onRefresh} disabled={loading}><RefreshCw aria-hidden="true" />{loading ? 'Refreshing…' : 'Refresh status'}</button>
+          <Button variant="ghost" onClick={onRefresh} disabled={loading}><RefreshCw aria-hidden="true" />{loading ? 'Refreshing…' : 'Refresh status'}</Button>
         </div>
 
         <details className="status-details">
           <summary>Show technical details</summary>
           <div className="status-grid">
-            <div className="status-item"><Server aria-hidden="true" /><div><span>Guard runtime</span><StatusPill state={status?.runtimeReachable ? 'ok' : 'off'} label={status?.runtimeReachable ? 'Online' : 'Unavailable'} /></div></div>
-            <div className="status-item"><Shield aria-hidden="true" /><div><span>Tenant</span><StatusPill state={status?.tenantAuthenticated ? 'ok' : 'off'} label={status?.tenantAuthenticated ? `Authenticated · ${status.network ?? 'network'}` : 'Not authenticated'} /></div></div>
-            <div className="status-item"><UserRoundCog aria-hidden="true" /><div><span>Proposal agent</span><StatusPill state={status?.agentAuthenticated ? 'ok' : 'off'} label={status?.agentAuthenticated ? 'Authenticated · evaluate only' : status?.agentConfigured ? 'Not authenticated' : 'Not configured'} /></div></div>
-            <div className="status-item"><KeyRound aria-hidden="true" /><div><span>Proposal function grant</span><StatusPill state={memberPillState(status?.delegationMemberState)} label={memberLabel(status?.delegationMemberState)} /></div></div>
-            <div className="status-item"><KeyRound aria-hidden="true" /><div><span>Proposal effective Guard runtime access</span><StatusPill state={effectivePillState(status?.delegationEffectiveState)} label={effectiveLabel(status?.delegationEffectiveState)} /></div></div>
-            <div className="status-item"><UserRoundCog aria-hidden="true" /><div><span>Protected executor</span><StatusPill state={status?.executorAuthenticated ? 'ok' : 'off'} label={status?.executorAuthenticated ? 'Authenticated · execute + verify' : status?.executorConfigured ? 'Not authenticated' : 'Not configured'} /></div></div>
-            <div className="status-item"><KeyRound aria-hidden="true" /><div><span>Executor function grant</span><StatusPill state={memberPillState(status?.executorDelegationMemberState)} label={memberLabel(status?.executorDelegationMemberState)} /></div></div>
-            <div className="status-item"><KeyRound aria-hidden="true" /><div><span>Executor effective Guard runtime access</span><StatusPill state={effectivePillState(status?.executorDelegationEffectiveState)} label={effectiveLabel(status?.executorDelegationEffectiveState)} /></div></div>
-            <div className="status-item"><Shield aria-hidden="true" /><div><span>Contract</span><StatusPill state={status?.contractResolved ? 'ok' : 'off'} label={status?.contractResolved ? `Resolved · v${status.contractVersion}` : 'Unavailable'} /></div></div>
-            <div className="status-item"><Shield aria-hidden="true" /><div><span>Proposal evaluation</span><StatusPill state={status?.evaluationReady ? 'ok' : 'off'} label={status?.evaluationReady ? 'Ready' : 'Not ready'} /></div></div>
-            <div className="status-item"><Shield aria-hidden="true" /><div><span>Protected remediation</span><StatusPill state={status?.protectedRemediationReady ? 'ok' : 'off'} label={status?.protectedRemediationReady ? 'Ready' : 'Not ready'} /></div></div>
+            <div className="status-item"><Server aria-hidden="true" /><div><span>Guard runtime</span><StatusBadge tone={status?.runtimeReachable ? 'ok' : 'off'}>{status?.runtimeReachable ? 'Available' : 'Unavailable'}</StatusBadge></div></div>
+            <div className="status-item"><Shield aria-hidden="true" /><div><span>Tenant</span><StatusBadge tone={status?.tenantAuthenticated ? 'ok' : 'off'}>{status?.tenantAuthenticated ? 'Resolved' : 'Unavailable'}</StatusBadge></div></div>
+            <div className="status-item"><Shield aria-hidden="true" /><div><span>Policy contract</span><StatusBadge tone={status?.contractResolved ? 'ok' : 'off'}>{status?.contractResolved ? 'Resolved' : 'Unavailable'}</StatusBadge></div></div>
+            <div className="status-item"><UserRoundCog aria-hidden="true" /><div><span>Proposal agent</span><StatusBadge tone={status?.agentAuthenticated ? 'ok' : 'off'}>{status?.agentAuthenticated ? 'Ready · evaluate only' : status?.agentConfigured ? 'Not ready' : 'Not configured'}</StatusBadge></div></div>
+            <div className="status-item"><KeyRound aria-hidden="true" /><div><span>Proposal function grant</span><StatusBadge tone={status?.delegationMemberState === 'ACTIVE' ? 'ok' : 'off'}>{grantLabel(status?.delegationMemberState)}</StatusBadge></div></div>
+            <div className="status-item"><KeyRound aria-hidden="true" /><div><span>Proposal effective Guard runtime access</span><StatusBadge tone={effectiveTone(status?.delegationEffectiveState)}>{effectiveLabel(status?.delegationEffectiveState)}</StatusBadge></div></div>
+            <div className="status-item"><UserRoundCog aria-hidden="true" /><div><span>Protected executor</span><StatusBadge tone={status?.executorAuthenticated ? 'ok' : 'off'}>{status?.executorAuthenticated ? 'Ready · execute + verify' : status?.executorConfigured ? 'Not ready' : 'Not configured'}</StatusBadge></div></div>
+            <div className="status-item"><KeyRound aria-hidden="true" /><div><span>Executor function grant</span><StatusBadge tone={status?.executorDelegationMemberState === 'ACTIVE' ? 'ok' : 'off'}>{grantLabel(status?.executorDelegationMemberState)}</StatusBadge></div></div>
+            <div className="status-item"><KeyRound aria-hidden="true" /><div><span>Executor effective Guard runtime access</span><StatusBadge tone={effectiveTone(status?.executorDelegationEffectiveState)}>{effectiveLabel(status?.executorDelegationEffectiveState)}</StatusBadge></div></div>
+            <div className="status-item"><Shield aria-hidden="true" /><div><span>Proposal evaluation</span><StatusBadge tone={status?.evaluationReady ? 'ok' : 'off'}>{status?.evaluationReady ? 'Ready' : 'Not ready'}</StatusBadge></div></div>
+            <div className="status-item"><Shield aria-hidden="true" /><div><span>Protected remediation</span><StatusBadge tone={status?.protectedRemediationReady ? 'ok' : 'off'}>{status?.protectedRemediationReady ? 'Ready' : 'Not ready'}</StatusBadge></div></div>
           </div>
           <div className="status-meta">
-            <div><span>Tenant id</span><code>{status?.tenantDid ?? 'Unavailable'}</code></div>
-            <div><span>Proposal agent caller</span><code>{status?.agentDid ?? 'Unavailable'}</code></div>
-            <div><span>Protected executor caller</span><code>{status?.executorDid ?? 'Unavailable'}</code></div>
-            <div><span>Contract</span><code>{status?.contractId ?? 'Unavailable'}</code></div>
-            <div><span>Proposal grant functions</span><code>{status?.delegatedFunctions.length ? status.delegatedFunctions.join(', ') : 'None observed'}</code></div>
-            <div><span>Proposal grant scopes</span><code>{status?.delegatedScopes.length ? status.delegatedScopes.join(', ') : 'None observed'}</code></div>
-            <div><span>Proposal allowed hosts</span><code>{status?.allowedHosts.length ? status.allowedHosts.join(', ') : 'None'}</code></div>
-            <div><span>Proposal checked functions</span><code>{status?.delegationCheckedFunctions.length ? status.delegationCheckedFunctions.join(', ') : 'Not checked'}</code></div>
-            <div><span>Proposal checked scopes</span><code>{status?.delegationCheckedScopes.length ? status.delegationCheckedScopes.join(', ') : 'Not checked'}</code></div>
-            <div><span>Executor grant functions</span><code>{status?.executorDelegatedFunctions.length ? status.executorDelegatedFunctions.join(', ') : 'None observed'}</code></div>
-            <div><span>Executor grant scopes</span><code>{status?.executorDelegatedScopes.length ? status.executorDelegatedScopes.join(', ') : 'None observed'}</code></div>
-            <div><span>Executor allowed hosts</span><code>{status?.executorAllowedHosts.length ? status.executorAllowedHosts.join(', ') : 'None observed'}</code></div>
-            <div><span>Executor checked functions</span><code>{status?.executorDelegationCheckedFunctions.length ? status.executorDelegationCheckedFunctions.join(', ') : 'Not checked'}</code></div>
-            <div><span>Executor checked scopes</span><code>{status?.executorDelegationCheckedScopes.length ? status.executorDelegationCheckedScopes.join(', ') : 'Not checked'}</code></div>
+            <div><span>Proposal grant functions</span><code>{list(status?.delegatedFunctions, 'None observed')}</code></div>
+            <div><span>Proposal checked functions</span><code>{list(status?.delegationCheckedFunctions, 'Not checked')}</code></div>
+            <div><span>Proposal allowed hosts</span><code>{list(status?.allowedHosts, 'None')}</code></div>
+            <div><span>Executor grant functions</span><code>{list(status?.executorDelegatedFunctions, 'None observed')}</code></div>
+            <div><span>Executor checked functions</span><code>{list(status?.executorDelegationCheckedFunctions, 'Not checked')}</code></div>
+            <div><span>Executor allowed hosts</span><code>{list(status?.executorAllowedHosts, 'None observed')}</code></div>
           </div>
         </details>
       </section>

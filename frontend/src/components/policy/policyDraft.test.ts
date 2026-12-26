@@ -55,7 +55,7 @@ describe('policyDraft', () => {
     ]);
   });
 
-  it('ignores case and order differences that guard-runtime normalizes away', () => {
+  it('ignores case and order differences that Guard runtime normalizes away', () => {
     const draft = toDraft(POLICY);
     draft.actions[0] = { ...draft.actions[0], fields: 'SEVERITY, incident_id' };
 

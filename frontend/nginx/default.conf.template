@@ -1,0 +1,56 @@
+# Rendered when the container starts: the image's entrypoint fills in BACKEND_HOST, BACKEND_PORT and
+# NGINX_LOCAL_RESOLVERS where they appear in braces below. Every other $name is an nginx variable.
+server {
+    listen 8080;
+    server_name _;
+    server_tokens off;
+    root /usr/share/nginx/html;
+
+    # The backend address is a variable, so nginx looks the name up through the container's DNS while serving and
+    # again every 10 s. The frontend therefore starts without the backend and follows it when it is recreated.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+    set $backend http://${BACKEND_HOST}:${BACKEND_PORT};
+
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Backend paths the browser and external agents use.
+    location ^~ /api/ {
+        include /etc/nginx/snippets/backend-proxy.conf;
+    }
+    location = /mcp {
+        include /etc/nginx/snippets/backend-proxy.conf;
+        # MCP answers may be streamed.
+        proxy_buffering off;
+    }
+    location ^~ /oauth2/ {
+        include /etc/nginx/snippets/backend-proxy.conf;
+    }
+    location ^~ /login/oauth2/ {
+        include /etc/nginx/snippets/backend-proxy.conf;
+    }
+
+    # Health and metrics of the backend (metrics need METRICS_TOKEN). /healthz above is the frontend's own.
+    location ^~ /actuator/ {
+        include /etc/nginx/snippets/backend-proxy.conf;
+    }
+
+    # The dashboard. Asset file names carry a content hash, so they can be cached for good; index.html cannot.
+    location ^~ /assets/ {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+    location = /favicon.ico {
+        access_log off;
+        return 204;
+    }
+    location / {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+        try_files $uri /index.html;
+    }
+}

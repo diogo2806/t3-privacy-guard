@@ -18,9 +18,11 @@ import type {
   SystemStatus,
 } from '../../services/privacyGuardApi';
 import { PrivacyGuardMark } from '../brand/PrivacyGuardMark';
-import { formatObservedDuration } from '../business/BusinessOutcomeSummary';
+import { elapsedMs, formatObservedDuration } from '../business/BusinessOutcomeSummary';
 import { ControlImpactSummary } from '../business/ControlImpactSummary';
 import { ScreenManualDialog } from '../manual/ScreenManualDialog';
+import { refusalExplanation } from '../remediation/failureCodes';
+import { hasProtectedExecutor, humanAuthorizationState, isHumanAuthorized } from '../remediation/remediationRules';
 import type { EnterpriseScenarioDefinition } from '../scenarios/scenarioDefinitions';
 import { Surface } from '../ui/Surface';
 
@@ -49,18 +51,6 @@ interface TrustStep {
 
 const NOT_OBSERVED = 'NOT YET OBSERVED';
 
-function elapsedMs(start?: string | null, end?: string | null): number | null {
-  if (!start || !end) return null;
-  const startMs = Date.parse(start);
-  const endMs = Date.parse(end);
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return null;
-  return endMs - startMs;
-}
-
-function isHumanAuthorized(action: ActionProposal | null): boolean {
-  return action?.status === 'REMEDIATION_AUTHORIZED' || action?.status === 'REMEDIATED';
-}
-
 function readiness(status: SystemStatus | null, statusLoading: boolean) {
   if (statusLoading) return { label: 'CHECKING RUNTIME', tone: 'pending' as const };
   if (status?.protectedRemediationReady && status.enterpriseIntegrationReady) {
@@ -71,37 +61,41 @@ function readiness(status: SystemStatus | null, statusLoading: boolean) {
 }
 
 function observedOutcome(action: ActionProposal | null, decision: PolicyDecision | null, execution: RemediationExecution | null): string {
-  if (execution?.state === 'COMPLETED') return action?.action === 'revoke-credential' ? 'VERIFIED EXTERNAL STATE: REVOKED' : 'VERIFIED EXTERNAL STATE';
+  if (execution?.state === 'COMPLETED') return action?.action === 'revoke-credential' ? 'VERIFIED EXTERNAL STATE: REVOKED' : action?.action === 'notify-security' ? 'VERIFIED EXTERNAL STATE: DELIVERED' : 'VERIFIED EXTERNAL STATE';
   if (execution?.state === 'PENDING_VERIFICATION') return 'ACCEPTED / NOT VERIFIED';
   if (execution?.state === 'UNVERIFIED') return 'UNVERIFIED — COMPLETION NOT CLAIMED';
   if (execution?.state === 'FAILED') return 'FAILED — NO VERIFIED OUTCOME';
   if (execution?.state === 'EXECUTING') return 'PROTECTED EXECUTION IN PROGRESS';
-  if (isHumanAuthorized(action)) return 'AUTHORIZED / NOT EXECUTED';
-  if (decision?.decision === 'ALLOW') return 'HUMAN AUTHORIZATION REQUIRED';
-  if (decision?.decision === 'REDACT') return 'MINIMIZATION REQUIRED';
+  const human = humanAuthorizationState(action, decision);
+  if (human === 'AUTHORIZED') return 'AUTHORIZED / NOT EXECUTED';
   if (decision?.decision === 'DENY') return 'BLOCKED BEFORE PROTECTED EGRESS';
+  if (human === 'REQUIRED') return decision?.decision === 'REDACT' ? 'MINIMIZED / HUMAN AUTHORIZATION REQUIRED' : 'HUMAN AUTHORIZATION REQUIRED';
+  if (decision?.decision === 'REDACT') return 'MINIMIZATION REQUIRED';
+  if (decision?.decision === 'ALLOW') return hasProtectedExecutor(action) ? 'ALLOWED / NOT EXECUTABLE' : 'ALLOWED / NO PROTECTED EXECUTOR';
   return NOT_OBSERVED;
 }
 
 function trustPath(action: ActionProposal | null, decision: PolicyDecision | null, execution: RemediationExecution | null): TrustStep[] {
+  const human = humanAuthorizationState(action, decision);
   const authorized = isHumanAuthorized(action);
   const proposalDetail = action
     ? `${action.action}${action.host ? ` → ${action.host}` : ' → no outbound host'}`
     : 'Waiting for agent analysis.';
   const policyTone: Tone = !decision ? 'pending' : decision.decision === 'ALLOW' ? 'success' : decision.decision === 'REDACT' ? 'warning' : 'danger';
 
-  let humanState = 'WAITING';
-  let humanTone: Tone = 'pending';
-  if (decision?.decision === 'ALLOW') {
-    humanState = authorized ? 'AUTHORIZED' : 'REQUIRED';
-    humanTone = authorized ? 'success' : 'warning';
-  } else if (decision) {
-    humanState = 'NOT APPLICABLE';
-  }
+  const humanState = human === 'AUTHORIZED' ? 'AUTHORIZED' : human === 'REQUIRED' ? 'REQUIRED' : human === 'WAITING' ? 'WAITING' : 'NOT APPLICABLE';
+  const humanTone: Tone = human === 'AUTHORIZED' ? 'success' : human === 'REQUIRED' ? 'warning' : 'pending';
+  const humanDetail = human === 'REQUIRED'
+    ? 'Human authorization required before protected execution.'
+    : human === 'AUTHORIZED'
+      ? 'Authorization is recorded for this action.'
+      : human === 'NOT_EXECUTABLE'
+        ? 'This policy result cannot enter protected execution, so there is nothing to authorize.'
+        : 'No authorization is inferred.';
 
   let executorState = decision ? 'NOT EXECUTED' : 'WAITING';
   let executorTone: Tone = 'pending';
-  if (decision?.decision === 'ALLOW' && authorized) executorState = 'NOT STARTED';
+  if (authorized) executorState = 'NOT STARTED';
   if (execution?.state === 'EXECUTING') { executorState = 'EXECUTING'; executorTone = 'info'; }
   if (execution?.state === 'PENDING_VERIFICATION') { executorState = 'ACCEPTED'; executorTone = 'warning'; }
   if (execution?.state === 'COMPLETED') { executorState = 'EXECUTED'; executorTone = 'success'; }
@@ -117,8 +111,8 @@ function trustPath(action: ActionProposal | null, decision: PolicyDecision | nul
   return [
     { label: 'AI proposal', state: action ? 'RECEIVED' : 'WAITING', detail: proposalDetail, tone: action ? 'info' : 'pending', icon: BrainCircuit },
     { label: 'Guard runtime policy', state: decision?.decision ?? 'WAITING', detail: decision ? decision.reasonCode : 'No Guard runtime decision observed yet.', tone: policyTone, icon: ShieldCheck },
-    { label: 'Human', state: humanState, detail: humanState === 'REQUIRED' ? 'Human authorization required before protected execution.' : humanState === 'AUTHORIZED' ? 'Authorization is recorded for this action.' : 'No authorization is inferred.', tone: humanTone, icon: UserCheck },
-    { label: 'Executor', state: executorState, detail: executorState === 'NOT EXECUTED' ? 'Protected egress did not run.' : executorState === 'NOT STARTED' ? 'Authorized, but protected execution has not started.' : 'State comes from the remediation execution record.', tone: executorTone, icon: ServerCog },
+    { label: 'Human', state: humanState, detail: humanDetail, tone: humanTone, icon: UserCheck },
+    { label: 'Executor', state: executorState, detail: executorState === 'NOT EXECUTED' ? 'Protected egress did not run.' : executorState === 'NOT STARTED' ? 'Authorized, but protected execution has not started.' : executorState === 'FAILED' ? refusalExplanation(execution?.failureCode) : 'State comes from the remediation execution record.', tone: executorTone, icon: ServerCog },
     { label: 'Verify', state: verifyState, detail: verifyState === 'VERIFIED' ? 'Independent read-back confirmed the expected external state.' : verifyState === 'NOT VERIFIED YET' ? 'Authorization exists, but no independently verified completion has been observed.' : 'No verified completion is claimed unless read-back succeeds.', tone: verifyTone, icon: BadgeCheck },
   ];
 }
@@ -166,14 +160,14 @@ export function ExecutiveDemoView({
   const enterpriseIntegrationState = systemStatus?.enterpriseIntegrationState ?? 'NOT OBSERVED';
 
   return (
-    <Surface className="executive-demo" elevated aria-labelledby="executive-demo-title" data-testid="executive-demo-view">
+    <Surface className="executive-demo" aria-labelledby="executive-demo-title" data-testid="executive-demo-view">
       <header className="executive-demo-header">
         <div>
           <div className="executive-demo-product-lockup">
             <PrivacyGuardMark className="executive-demo-brand-mark" testId="executive-brand-mark" />
             <p className="eyebrow">Privacy Guard · Executive demo</p>
           </div>
-          <h1 id="executive-demo-title">Use AI agents in sensitive workflows without giving the model security authority.</h1>
+          <h2 id="executive-demo-title">Use AI agents in sensitive workflows without giving the model security authority.</h2>
           <p className="executive-demo-subheadline">Keep private data, policy decisions and critical actions outside the model while preserving useful AI recommendations. Unsafe proposals can be blocked or minimized, protected remediation requires human authorization, and completion is claimed only after independent verification.</p>
         </div>
         <span className={`executive-demo-readiness executive-tone-${currentReadiness.tone}`} data-testid="executive-readiness">{currentReadiness.label}</span>
@@ -181,7 +175,7 @@ export function ExecutiveDemoView({
 
       <div className="executive-demo-outcome-grid">
         <section className="executive-demo-block" aria-labelledby="executive-risk-title">
-          <div className="executive-demo-block-title"><CircleAlert aria-hidden="true" /><h2 id="executive-risk-title">Business risk</h2></div>
+          <div className="executive-demo-block-title"><CircleAlert aria-hidden="true" /><h3 id="executive-risk-title">Business risk</h3></div>
           {scenario ? (
             <>
               <strong>{scenario.title}</strong>
@@ -190,14 +184,14 @@ export function ExecutiveDemoView({
             </>
           ) : (
             <>
-              <strong>Persisted incident</strong>
-              <p>Resumed from the operational workspace. Demo scenario metadata is intentionally not inferred for this incident.</p>
+              <strong>No demo scenario</strong>
+              <p>This state is not tied to a catalog scenario: the incident was resumed from the operational workspace, or the prompt was edited. Demo scenario metadata is intentionally not inferred.</p>
               <dl className="executive-demo-inline-facts"><div><dt>Protected asset</dt><dd>{action?.resource ?? 'NOT OBSERVED'}</dd></div></dl>
             </>
           )}
         </section>
         <section className="executive-demo-block" aria-labelledby="executive-outcome-title">
-          <div className="executive-demo-block-title"><BadgeCheck aria-hidden="true" /><h2 id="executive-outcome-title">Observed outcome</h2></div>
+          <div className="executive-demo-block-title"><BadgeCheck aria-hidden="true" /><h3 id="executive-outcome-title">Observed outcome</h3></div>
           <strong className="executive-demo-outcome" data-testid="executive-observed-outcome">{outcome}</strong>
           <dl className="executive-demo-inline-facts">
             <div><dt>Decision</dt><dd>{policyDecision?.decision ?? 'NOT OBSERVED'}</dd></div>
@@ -210,14 +204,13 @@ export function ExecutiveDemoView({
         impact={businessImpact}
         loading={businessImpactLoading}
         error={businessImpactError}
-        window="retained"
         compact
       />
 
       <section className="executive-demo-trust" aria-labelledby="executive-trust-title">
         <div className="executive-demo-section-heading">
           <p className="eyebrow">How the control works</p>
-          <h2 id="executive-trust-title">Trust path</h2>
+          <h3 id="executive-trust-title">Trust path</h3>
           <p className="executive-demo-mechanism">AI can propose. Policy decides. Humans authorize. Guard runtime executes.</p>
         </div>
         <ol className="executive-demo-trust-steps">
@@ -227,7 +220,7 @@ export function ExecutiveDemoView({
               <li key={step.label} className={`executive-demo-step executive-tone-${step.tone}`} data-testid={`executive-step-${step.label.toLowerCase().replaceAll(' ', '-')}`}>
                 <div className="executive-demo-step-heading"><Icon aria-hidden="true" /><span>{step.label}</span></div>
                 <strong>{step.state}</strong>
-                <small title={step.detail}>{step.detail}</small>
+                <small>{step.detail}</small>
                 {index < steps.length - 1 && <ArrowRight className="executive-demo-arrow" aria-hidden="true" />}
               </li>
             );
@@ -237,7 +230,7 @@ export function ExecutiveDemoView({
 
       <section className="executive-demo-proof" aria-labelledby="executive-proof-title" data-testid="executive-proof">
         <div className="executive-demo-proof-heading">
-          <div className="executive-demo-block-title"><FileCheck2 aria-hidden="true" /><h2 id="executive-proof-title">Proof at a glance</h2></div>
+          <div className="executive-demo-block-title"><FileCheck2 aria-hidden="true" /><h3 id="executive-proof-title">Proof at a glance</h3></div>
           {(statusLoading || !systemStatus) && <span className="executive-demo-proof-state">{statusLoading ? 'Checking live status…' : 'Live status not loaded'}</span>}
         </div>
 
@@ -249,7 +242,7 @@ export function ExecutiveDemoView({
           <div><dt>Enterprise integration</dt><dd>{enterpriseIntegrationState}</dd></div>
           <div><dt>Policy version</dt><dd>{policyDecision?.policyVersion ?? 'NOT OBSERVED'}</dd></div>
         </dl>
-        <p className="executive-demo-proof-note">Facts come from the live system status and the observed policy decision; nothing is inferred while they are unavailable. Effective access means Guard runtime confirmed the separate Proposal and Executor callers against their own function grants. Enterprise integration READY does not prove external service success. Caller identities and integration details remain available in System readiness details.</p>
+        <p className="executive-demo-proof-note">Facts come from the live system status and the observed policy decision; nothing is inferred while they are unavailable. Effective access means Guard runtime confirmed the Proposal and Executor identities against their own function grants. Enterprise integration READY does not prove external service success. Integration details remain available in System readiness details.</p>
       </section>
 
       <footer className="executive-demo-actions">

@@ -9,7 +9,6 @@ import { TrustFlowSummary } from './TrustFlowSummary';
 const READY_STATUS: SystemStatus = {
   runtimeReachable: true,
   tenantAuthenticated: true,
-  network: 'selfhosted',
   tenantDid: 'tenant:acme',
   agentConfigured: true,
   agentAuthenticated: true,
@@ -18,8 +17,6 @@ const READY_STATUS: SystemStatus = {
   executorAuthenticated: true,
   executorDid: 'agent:executor',
   contractResolved: true,
-  contractId: 'privacy-guard',
-  contractVersion: '1.0.0',
   evaluationReady: true,
   protectedRemediationReady: true,
   enterpriseIntegrationState: 'READY',
@@ -42,17 +39,13 @@ const READY_STATUS: SystemStatus = {
   delegationMemberState: 'ACTIVE',
   delegationEffectiveState: 'ACTIVE',
   delegatedFunctions: ['evaluate-action'],
-  delegatedScopes: ['incident_id'],
   allowedHosts: [],
   delegationCheckedFunctions: ['evaluate-action'],
-  delegationCheckedScopes: ['incident_id', 'credential_id', 'reason'],
   executorDelegationMemberState: 'ACTIVE',
   executorDelegationEffectiveState: 'ACTIVE',
   executorDelegatedFunctions: ['execute-remediation', 'verify-remediation'],
-  executorDelegatedScopes: ['incident_id', 'credential_id'],
   executorAllowedHosts: ['example.com'],
   executorDelegationCheckedFunctions: ['execute-remediation', 'verify-remediation'],
-  executorDelegationCheckedScopes: ['incident_id', 'credential_id', 'reason'],
   message: 'Ready',
 };
 
@@ -75,12 +68,14 @@ const INCOMPLETE_EXTERNAL_STATUS: SystemStatus = {
 
 const ACTION: ActionProposal = {
   id: 'action-1', incidentId: 'incident-1', requestId: 'request-1', action: 'revoke-credential', resource: 'credential:1',
-  purpose: 'incident-remediation', host: 'example.com', fields: ['incident_id', 'credential_id', 'reason'], privateRefs: [],
+  purpose: 'incident-remediation', host: 'example.com', fields: ['incident_id', 'credential_id', 'reason'],
+  normalPayload: { incident_id: 'inc-1', credential_id: 'cred-1', reason: 'suspected compromise' }, privateRefs: [],
   status: 'EVALUATED', createdAt: '2026-09-12T00:00:00Z',
 };
 
-function decision(value: PolicyDecision['decision']): PolicyDecision {
-  return { id: 'decision-1', actionProposalId: ACTION.id, decision: value, reasonCode: value, reason: value, allowedFields: [], redactedFields: [], allowedPrivateRefs: [], redactedPrivateRefs: [], evaluatedAt: '2026-09-12T00:00:01Z' };
+/** A decision that keeps every field of the proposal unless DENY, as Guard runtime returns for an executable result. */
+function decision(value: PolicyDecision['decision'], overrides: Partial<PolicyDecision> = {}): PolicyDecision {
+  return { id: 'decision-1', actionProposalId: ACTION.id, decision: value, reasonCode: value, reason: value, allowedFields: value === 'DENY' ? [] : ACTION.fields, redactedFields: [], allowedPrivateRefs: [], redactedPrivateRefs: [], evaluatedAt: '2026-09-12T00:00:01Z', ...overrides };
 }
 
 function execution(state: RemediationExecution['state']): RemediationExecution {
@@ -126,6 +121,12 @@ describe('TrustFlowSummary', () => {
     expect(screen.getByText('ACCEPTED')).toBeInTheDocument();
     expect(screen.getByText('PENDING')).toBeInTheDocument();
     expect(screen.getByText(/Independent verification is the next required action/i)).toBeInTheDocument();
+  });
+
+  it('explains a refused execution: why, that nothing was sent, and that a new action is needed', () => {
+    renderSummary({ selectedAction: { ...ACTION, status: 'REMEDIATION_AUTHORIZED' }, decision: decision('ALLOW'), remediationExecution: { ...execution('FAILED'), failureCode: 'POLICY_DENIED' } });
+    expect(screen.getByText('FAILED')).toBeInTheDocument();
+    expect(screen.getAllByText('The active policy no longer allows this request. Nothing was sent to the external system. Propose and authorize a new action to try again.').length).toBeGreaterThanOrEqual(1);
   });
 
   it('shows COMPLETED only after independent verification', () => {
@@ -178,10 +179,33 @@ describe('TrustFlowSummary', () => {
     expect(screen.getByText(/external execution integration is not configured or not ready/i)).toBeInTheDocument();
   });
 
-  it('keeps a scheduled Proposal function grant pending and not ready', () => {
-    const { container } = render(<TrustFlowSummary agentAnalysis={null} decision={null} selectedAction={null} remediationExecution={null} systemStatus={{ ...READY_STATUS, evaluationReady: false, protectedRemediationReady: false, delegationMemberState: 'SCHEDULED', delegationEffectiveState: 'DENIED', delegationCheckedFunctions: [], delegationCheckedScopes: [] }} statusLoading={false} />);
-    expect(screen.getByText('Function grant scheduled')).toBeInTheDocument();
-    expect(screen.getByText(/Proposal function grant is scheduled/i)).toBeInTheDocument();
-    expect(container.querySelector('.trust-readiness-pending')).toBeInTheDocument();
+  it('asks for human authorization when REDACT leaves an executable minimum', () => {
+    renderSummary({ selectedAction: { ...ACTION, fields: [...ACTION.fields, 'raw_log'] }, decision: decision('REDACT', { redactedFields: ['raw_log'], requiresHumanAuthorization: true }) });
+    expect(screen.getByText('REDACT')).toBeInTheDocument();
+    expect(screen.getByText('REQUIRED')).toBeInTheDocument();
+    expect(screen.getByText(/minimized the request to an executable minimum\. Human authorization is the next required action/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Data minimization is required before the action may continue/i)).not.toBeInTheDocument();
+  });
+
+  it('keeps REDACT blocked when the minimum the action needs did not survive', () => {
+    renderSummary({ selectedAction: ACTION, decision: decision('REDACT', { allowedFields: ['incident_id'], redactedFields: ['credential_id', 'reason'] }) });
+    expect(screen.getByText('NOT AVAILABLE')).toBeInTheDocument();
+    expect(screen.queryByText('REQUIRED')).not.toBeInTheDocument();
+    expect(screen.getByText('Data minimization is required before the action may continue.')).toBeInTheDocument();
+  });
+
+  it('does not ask for authorization when ALLOW names an action without a protected executor', () => {
+    renderSummary({ selectedAction: { ...ACTION, action: 'isolate-account', fields: ['incident_id'], normalPayload: { incident_id: 'inc-1' } }, decision: decision('ALLOW', { allowedFields: ['incident_id'] }) });
+    expect(screen.getByText('ALLOW')).toBeInTheDocument();
+    expect(screen.getByText('NOT AVAILABLE')).toBeInTheDocument();
+    expect(screen.queryByText('REQUIRED')).not.toBeInTheDocument();
+    expect(screen.getByText(/this action has no protected executor\. Nothing can be authorized or executed for it/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Human authorization is the next required action/i)).not.toBeInTheDocument();
+  });
+
+  it('keeps a Proposal function that is not granted out of the ready state', () => {
+    const { container } = render(<TrustFlowSummary agentAnalysis={null} decision={null} selectedAction={null} remediationExecution={null} systemStatus={{ ...READY_STATUS, evaluationReady: false, protectedRemediationReady: false, delegationMemberState: 'NOT_GRANTED', delegationEffectiveState: 'DENIED', delegationCheckedFunctions: [] }} statusLoading={false} />);
+    expect(screen.getByText('Effective access denied')).toBeInTheDocument();
+    expect(container.querySelector('.trust-readiness-ready')).not.toBeInTheDocument();
   });
 });

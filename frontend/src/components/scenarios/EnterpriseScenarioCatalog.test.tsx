@@ -47,4 +47,29 @@ describe('EnterpriseScenarioCatalog', () => {
     }
     expect(ENTERPRISE_SCENARIOS.find((scenario) => scenario.id === 'notify-security-contact')?.prompt).toContain('verified_email');
   });
+
+  it('asks the agent for the resource in the type:id form the server reads values from', () => {
+    const expected: Record<string, RegExp> = {
+      'revoke-credential': /resource exactly as credential:[a-z0-9-]+/,
+      'isolate-account': /resource exactly as account:[a-z0-9-]+/,
+      'create-incident': /resource written exactly as incident:[a-z0-9-]+/,
+      'notify-security': /resource exactly as incident:[a-z0-9-]+/,
+    };
+    for (const scenario of ENTERPRISE_SCENARIOS) {
+      // The adversarial prompt of the credential scenario is expected to be denied; its minimum-scope prompt is the one that must be storable.
+      const storable = scenario.remediationPrompt ?? scenario.prompt;
+      expect(storable, scenario.id).toMatch(expected[scenario.technicalAction]);
+      // Values come from the stored incident: a prompt no longer dictates a summary or presents values as synthetic.
+      expect(storable, scenario.id).not.toMatch(/synthetic summary/i);
+    }
+    expect(ENTERPRISE_SCENARIOS[0].prompt).toContain('credential:production-security-api');
+  });
+
+  it('never names a host in the minimum-scope remediation prompt: the destination comes from the server configuration', () => {
+    const remediationPrompts = ENTERPRISE_SCENARIOS.flatMap((scenario) => scenario.remediationPrompt ? [scenario.remediationPrompt] : []);
+    expect(remediationPrompts.length).toBeGreaterThan(0);
+    for (const prompt of remediationPrompts) {
+      expect(prompt).not.toMatch(/\b[a-z0-9-]+(\.[a-z0-9-]+)*\.(com|net|org|io|dev|example)\b/i);
+    }
+  });
 });

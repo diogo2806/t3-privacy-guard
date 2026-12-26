@@ -14,7 +14,7 @@ const DOCUMENT: PolicyDocument = {
     },
   },
 };
-const VIEW: PolicyView = { administrationConfigured: true, managed: true, state: 'AVAILABLE', version: 'v1', hash: HASH, document: DOCUMENT };
+const VIEW: PolicyView = { managed: true, state: 'AVAILABLE', version: 'v1', hash: HASH, document: DOCUMENT };
 const HISTORY: PolicyHistoryEntry[] = [
   { sequence: 2, operation: 'publish', version: 'v1', hash: HASH, caller: 'agent:policy-admin', requestedBy: 'alice', timestamp: '2026-10-28T12:00:00Z' },
   { sequence: 1, operation: 'seed', version: 'v0', hash: 'b'.repeat(64), caller: 'seed-file', timestamp: '2026-10-28T11:00:00Z' },
@@ -39,13 +39,38 @@ describe('PolicyEditor', () => {
     expect(screen.getByText(/requested by alice/)).toBeInTheDocument();
   });
 
-  it('explains how to enable editing when guard-runtime keeps policy as a file', async () => {
+  it('is read-only, even for a policy admin, when the server keeps the policy as a single file', async () => {
     mockApi({ ...VIEW, managed: false }, []);
     render(<PolicyEditor canEdit onSessionExpired={vi.fn()} />);
 
-    expect(await screen.findByText(/Set GUARD_RUNTIME_POLICY_DIR/)).toBeInTheDocument();
+    expect(await screen.findByText(/keeps the policy as a single file, so this tab is read-only.*Set GUARD_RUNTIME_POLICY_DIR/)).toBeInTheDocument();
+    // The rules of the file are still shown, with nothing to edit, publish, roll back or list.
+    expect(screen.getByRole('heading', { name: 'Action rules' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Allowed fields')).toBeDisabled();
     expect(privacyGuardApi.policyHistory).not.toHaveBeenCalled();
+    expect(screen.queryByRole('heading', { name: 'Version history' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /publish version/i })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('New version')).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/GUARD_RUNTIME_POLICY_ADMIN_TOKEN|not available on this server/);
+  });
+
+  it('says that every evaluation is denied when the server has no readable policy', async () => {
+    mockApi({ managed: false, state: 'UNAVAILABLE' }, []);
+    render(<PolicyEditor canEdit onSessionExpired={vi.fn()} />);
+
+    expect(await screen.findByText(/Guard runtime has no readable policy\. Every evaluation is denied until one is available\./)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Action rules' })).not.toBeInTheDocument();
+  });
+
+  it('abbreviates the policy hash and names who made each version without internal caller ids', async () => {
+    mockApi();
+    render(<PolicyEditor canEdit onSessionExpired={vi.fn()} />);
+
+    expect(await screen.findByText(`${HASH.slice(0, 8)}…`)).toHaveAttribute('title', HASH);
+    expect(document.body.textContent).not.toContain(HASH);
+    expect(screen.getByText(/requested by alice · via Policy administration/)).toBeInTheDocument();
+    expect(screen.getByText(/no requester recorded · via Policy file at startup/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/agent:policy-admin|seed-file/);
   });
 
   it('lets a policy admin review, validate and publish a change with the current hash', async () => {
@@ -64,10 +89,14 @@ describe('PolicyEditor', () => {
     const review = screen.getByRole('heading', { name: 'Changes against version v1' }).parentElement as HTMLElement;
     expect(within(review).getByText('fields removed: reason')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Validate' }));
-    expect(await screen.findByText(/guard-runtime accepts version v2/)).toBeInTheDocument();
+    expect(await screen.findByText(/Guard runtime accepts version v2/)).toBeInTheDocument();
     expect(validate.mock.calls[0]?.[0].actions['revoke-credential'].allowed_fields).toEqual(['credential_id', 'incident_id']);
 
+    // Publishing replaces the policy of every new decision, so the first click only asks.
     await user.click(publishButton);
+    expect(publish).not.toHaveBeenCalled();
+    expect(screen.getByText('Make version v2 the active policy?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Confirm publish' }));
     await waitFor(() => expect(publish).toHaveBeenCalledTimes(1));
     expect(publish.mock.calls[0]?.[0].version).toBe('v2');
     expect(publish.mock.calls[0]?.[1]).toBe(HASH);
@@ -83,7 +112,7 @@ describe('PolicyEditor', () => {
     await user.type(await screen.findByLabelText('Allowed fields'), ', api_key');
     await user.click(screen.getByRole('button', { name: 'Validate' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('guard-runtime rejects this policy: policy attempts to allow a contract-forbidden secret field');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Guard runtime rejects this policy: policy attempts to allow a contract-forbidden secret field');
   });
 
   it('rolls back to an earlier version but not to the active one', async () => {
@@ -95,21 +124,66 @@ describe('PolicyEditor', () => {
     expect(await screen.findByRole('button', { name: 'Roll back to version v0' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Roll back to version v1' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Roll back to version v0' }));
+    expect(rollback).not.toHaveBeenCalled();
+    expect(screen.getByText('Make version v0 active again?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Confirm roll back' }));
 
     await waitFor(() => expect(rollback).toHaveBeenCalledWith('v0', HASH));
   });
 
-  it('surfaces a concurrent change and hands an expired session back', async () => {
+  it('changes nothing when the confirmation is cancelled', async () => {
     mockApi();
-    vi.spyOn(privacyGuardApi, 'publishPolicy').mockRejectedValue(new PrivacyGuardApiError('The policy changed since you opened it. Reload and apply your changes again.', 409));
+    const publish = vi.spyOn(privacyGuardApi, 'publishPolicy');
+    const rollback = vi.spyOn(privacyGuardApi, 'rollbackPolicy');
     const user = userEvent.setup();
     render(<PolicyEditor canEdit onSessionExpired={vi.fn()} />);
 
     await user.type(await screen.findByLabelText('Allowed fields'), ', summary');
     await user.click(screen.getByRole('button', { name: 'Publish version v2' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('The policy changed since you opened it.');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('button', { name: 'Confirm publish' })).not.toBeInTheDocument();
 
-    vi.restoreAllMocks();
+    await user.click(screen.getByRole('button', { name: 'Roll back to version v0' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Roll back to version v0' })).toBeInTheDocument();
+
+    expect(publish).not.toHaveBeenCalled();
+    expect(rollback).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Allowed fields')).toHaveValue('credential_id, incident_id, reason, summary');
+  });
+
+  it('reads the active policy again after a concurrent change and keeps the draft', async () => {
+    const OTHER_HASH = 'd'.repeat(64);
+    const policy = vi.spyOn(privacyGuardApi, 'policy').mockResolvedValue(VIEW);
+    vi.spyOn(privacyGuardApi, 'policyHistory').mockResolvedValue(HISTORY);
+    const publish = vi.spyOn(privacyGuardApi, 'publishPolicy')
+      .mockRejectedValueOnce(new PrivacyGuardApiError('The policy changed since you opened it.', 409))
+      .mockResolvedValue({ changed: true, version: 'v3', hash: 'e'.repeat(64) });
+    const user = userEvent.setup();
+    render(<PolicyEditor canEdit onSessionExpired={vi.fn()} />);
+
+    await user.type(await screen.findByLabelText('Allowed fields'), ', summary');
+    // Someone else published v2 in the meantime.
+    policy.mockResolvedValue({ ...VIEW, version: 'v2', hash: OTHER_HASH, document: { ...DOCUMENT, version: 'v2' } });
+    await user.click(screen.getByRole('button', { name: 'Publish version v2' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm publish' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('The policy changed since you opened it.');
+    expect(alert).toHaveTextContent('your draft was kept');
+    // The draft survives, is compared against the new active version, and no longer reuses its name.
+    expect(screen.getByLabelText('Allowed fields')).toHaveValue('credential_id, incident_id, reason, summary');
+    expect(screen.getByRole('heading', { name: 'Changes against version v2' })).toBeInTheDocument();
+    const retry = screen.getByRole('button', { name: 'Publish version v3' });
+    expect(retry).toBeEnabled();
+
+    await user.click(retry);
+    await user.click(screen.getByRole('button', { name: 'Confirm publish' }));
+    await waitFor(() => expect(publish).toHaveBeenCalledTimes(2));
+    expect(publish.mock.calls[1]?.[1]).toBe(OTHER_HASH);
+  });
+
+  it('hands an expired session back', async () => {
     vi.spyOn(privacyGuardApi, 'policy').mockRejectedValue(new PrivacyGuardApiError('expired', 401));
     const expired = vi.fn();
     render(<PolicyEditor canEdit onSessionExpired={expired} />);

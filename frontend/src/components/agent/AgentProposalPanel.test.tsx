@@ -9,10 +9,10 @@ const analysis: AgentAnalysis = {
   model: 'tool-model',
   incident: {
     id: 'incident-1', title: 'Private notification', severity: 'HIGH', summary: 'Synthetic incident', source: 'test', status: 'OPEN', createdAt: '2026-09-12T00:00:00Z',
-    expiresAt: '2026-09-19T00:00:00Z', retentionState: 'ACTIVE',
+    expiresAt: '2026-09-19T00:00:00Z',
   },
   action: {
-    id: 'action-1', incidentId: 'incident-1', requestId: 'request-1', action: 'notify-security', resource: 'incident:42', purpose: 'incident-notification', host: 'postman-echo.com',
+    id: 'action-1', incidentId: 'incident-1', requestId: 'request-1', action: 'notify-security', resource: 'incident:42', purpose: 'incident-notification', host: 'security-api.internal',
     fields: ['incident_id', 'severity', 'summary'], normalPayload: { incident_id: 'incident-1', severity: 'critical', summary: 'synthetic security incident' }, privateRefs: ['verified_email'], status: 'EVALUATED', createdAt: '2026-09-12T00:00:00Z',
   },
   decision: {

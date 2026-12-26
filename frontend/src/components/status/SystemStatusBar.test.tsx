@@ -7,7 +7,6 @@ import { SystemStatusBar } from './SystemStatusBar';
 const READY_STATUS: SystemStatus = {
   runtimeReachable: true,
   tenantAuthenticated: true,
-  network: 'selfhosted',
   tenantDid: 'tenant:acme',
   agentConfigured: true,
   agentAuthenticated: true,
@@ -16,8 +15,6 @@ const READY_STATUS: SystemStatus = {
   executorAuthenticated: true,
   executorDid: 'agent:executor',
   contractResolved: true,
-  contractId: 'privacy-guard',
-  contractVersion: '1.0.0',
   evaluationReady: true,
   protectedRemediationReady: true,
   enterpriseIntegrationState: 'READY',
@@ -41,17 +38,13 @@ const READY_STATUS: SystemStatus = {
   delegationMemberState: 'ACTIVE',
   delegationEffectiveState: 'ACTIVE',
   delegatedFunctions: ['evaluate-action'],
-  delegatedScopes: ['incident_id'],
   allowedHosts: [],
   delegationCheckedFunctions: ['evaluate-action'],
-  delegationCheckedScopes: ['incident_id', 'credential_id', 'reason'],
   executorDelegationMemberState: 'ACTIVE',
   executorDelegationEffectiveState: 'ACTIVE',
   executorDelegatedFunctions: ['execute-remediation', 'verify-remediation'],
-  executorDelegatedScopes: ['incident_id', 'credential_id'],
   executorAllowedHosts: ['security.company.example', 'verify.company.example'],
   executorDelegationCheckedFunctions: ['execute-remediation', 'verify-remediation'],
-  executorDelegationCheckedScopes: ['incident_id', 'credential_id', 'reason'],
   message: 'Observed status.',
 };
 
@@ -68,18 +61,22 @@ describe('SystemStatusBar', () => {
     expect(screen.getByText('Protected remediation')).toBeInTheDocument();
     expect(screen.getByText('Guard runtime controls ready')).toBeInTheDocument();
     expect(screen.getByText(/Guard runtime confirmed the exact function grants/)).toBeInTheDocument();
-    expect(screen.getByText('Authenticated · selfhosted')).toBeInTheDocument();
+    expect(screen.getByText('Ready · evaluate only')).toBeInTheDocument();
+    expect(screen.getByText('Ready · execute + verify')).toBeInTheDocument();
+    expect(screen.getAllByText('Granted')).toHaveLength(2);
     expect(screen.getAllByText('Confirmed')).toHaveLength(2);
-    expect(screen.getByText('agent:executor')).toBeInTheDocument();
+    // Internal identifiers of the tenant and of the callers are not operator information and are not printed.
+    for (const identifier of ['tenant:acme', 'agent:proposal', 'agent:executor']) expect(document.body.textContent).not.toContain(identifier);
+    expect(document.body.textContent).not.toMatch(/Tenant id|agent identity|executor identity|Authenticated/i);
     expect(screen.getAllByText('evaluate-action').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText('execute-remediation, verify-remediation').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('Enterprise integration')).toBeInTheDocument();
     expect(screen.getByText('Operational protected workflow')).toBeInTheDocument();
   });
 
-  it('does not describe public agent onboarding or provider-specific identities', () => {
+  it('leaves out rows the server always answers with the same value', () => {
     render(<SystemStatusBar status={READY_STATUS} loading={false} onRefresh={vi.fn()} />);
-    expect(document.body.textContent).not.toMatch(/Agent Card|A2A|onboarding|Member grant|DID/);
+    expect(document.body.textContent).not.toMatch(/scopes|selfhosted|Contract v|1\.0\.0/i);
   });
 
   it('keeps evaluation ready while executor denial blocks protected remediation', () => {
@@ -103,10 +100,10 @@ describe('SystemStatusBar', () => {
     expect(screen.queryByText('Guard runtime controls ready')).not.toBeInTheDocument();
   });
 
-  it('renders a scheduled function grant with no checked restrictions', () => {
-    render(<SystemStatusBar status={{ ...READY_STATUS, evaluationReady: false, protectedRemediationReady: false, delegationMemberState: 'SCHEDULED', delegationEffectiveState: 'DENIED', delegationCheckedFunctions: [], delegationCheckedScopes: [], message: 'Proposal function grant exists, but its authorization window has not begun.' }} loading={false} onRefresh={vi.fn()} />);
-    expect(screen.getAllByText('Scheduled').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Not checked').length).toBeGreaterThanOrEqual(2);
+  it('shows a function that is not granted in words, with nothing checked', () => {
+    render(<SystemStatusBar status={{ ...READY_STATUS, evaluationReady: false, protectedRemediationReady: false, delegationMemberState: 'NOT_GRANTED', delegationEffectiveState: 'DENIED', delegatedFunctions: [], delegationCheckedFunctions: [], message: 'Proposal function is not granted.' }} loading={false} onRefresh={vi.fn()} />);
+    expect(screen.getByText('Not granted')).toHaveClass('status-pill-off');
+    expect(screen.getAllByText('Not checked').length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('Guard runtime controls ready')).not.toBeInTheDocument();
   });
 });

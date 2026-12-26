@@ -14,6 +14,9 @@ spring:
   flyway:
     enabled: false
 server:
+  # The backend runs behind the frontend container's proxy (and usually a TLS proxy in front of that). "native" makes
+  # it honour X-Forwarded-Proto/Host from proxies on private addresses, so sign-in redirects use the public https URL.
+  forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:native}
   servlet:
     session:
       timeout: ${OPERATOR_SESSION_TIMEOUT:30m}
@@ -22,6 +25,11 @@ server:
         # Becomes lax automatically when single sign-on is on, so the identity provider's redirect back keeps the session.
         same-site: ${SESSION_COOKIE_SAME_SITE:strict}
         secure: ${SESSION_COOKIE_SECURE:true}
+logging:
+  pattern:
+    # Every log line carries the trace id the caller received in the X-Trace-Id header (empty outside a request), so
+    # an error reported with that id can be found in the log. Log lines never carry request bodies or secrets.
+    level: "%5p [trace=%X{traceId:-}]"
 management:
   endpoints:
     web:
@@ -33,21 +41,27 @@ management:
       probes:
         enabled: true
 privacy-guard:
+  # The guard runtime is a module of this process: policy evaluation, capability check, protected egress and read-back.
   guard-runtime:
-    url: ${GUARD_RUNTIME_URL:http://guard-runtime:3101}
-    proposal-agent-id: ${GUARD_RUNTIME_PROPOSAL_AGENT_ID:agent:proposal}
-    proposal-token: ${GUARD_RUNTIME_PROPOSAL_TOKEN:}
-    executor-id: ${GUARD_RUNTIME_EXECUTOR_ID:agent:executor}
-    executor-token: ${GUARD_RUNTIME_EXECUTOR_TOKEN:}
-    # Optional caller granted only manage-policy; without it the dashboard shows the policy read-only.
-    policy-admin-token: ${GUARD_RUNTIME_POLICY_ADMIN_TOKEN:}
-    timeout-ms: ${GUARD_RUNTIME_TIMEOUT_MS:15000}
-    # Optional TLS with an https:// GUARD_RUNTIME_URL (PEM files): a private CA to trust, and the app's client
-    # certificate and key when guard-runtime requires mutual TLS.
-    tls:
-      ca: ${GUARD_RUNTIME_TLS_CA:}
-      client-certificate: ${GUARD_RUNTIME_TLS_CLIENT_CERTIFICATE:}
-      client-private-key: ${GUARD_RUNTIME_TLS_CLIENT_PRIVATE_KEY:}
+    # Seed policy. With a policy directory it only seeds versions not published yet; without one (empty
+    # GUARD_RUNTIME_POLICY_DIR) this file is the policy and the dashboard shows it read-only.
+    policy-file: ${GUARD_RUNTIME_POLICY_FILE:/app/policy/seed.json}
+    policy-dir: ${GUARD_RUNTIME_POLICY_DIR:/data/policy}
+    replay-file: ${GUARD_RUNTIME_REPLAY_FILE:/data/replay/execution-nonces.json}
+    activity-file: ${GUARD_RUNTIME_ACTIVITY_FILE:/data/activity/activity.jsonl}
+    tenant-id: ${GUARD_RUNTIME_TENANT_ID:default}
+    profile:
+      # Private value behind the verified_email reference. Only the protected egress reads it, when it sends.
+      verified-email: ${GUARD_RUNTIME_VERIFIED_EMAIL:}
+    egress:
+      # Total time allowed for one outbound call, response body included (1000-120000).
+      timeout-ms: ${GUARD_RUNTIME_EGRESS_TIMEOUT_MS:15000}
+      # Local development only: lets security endpoints use http:// and an explicit port (for example localhost:8080).
+      allow-insecure-http: ${GUARD_RUNTIME_ALLOW_INSECURE_HTTP:false}
+    remediation:
+      security-api-url: ${SECURITY_API_URL:}
+      security-verification-url: ${SECURITY_VERIFICATION_URL:}
+      security-api-key: ${SECURITY_API_KEY:}
   ai:
     provider: ${AI_PROVIDER:disabled}
     api-url: ${AI_API_URL:https://api.openai.com/v1/chat/completions}
@@ -63,8 +77,7 @@ privacy-guard:
   security-remediation:
     api-key: ${SECURITY_API_KEY:}
   remediation-capability:
-    private-key-pkcs8: ${REMEDIATION_AUTH_PRIVATE_KEY_PKCS8:}
-    key-id: ${REMEDIATION_AUTH_KEY_ID:primary}
+    # Lifetime of the one-time execution capability (10-300). Its signing key pair is generated in memory at startup.
     ttl-seconds: ${REMEDIATION_CAPABILITY_TTL_SECONDS:60}
   audit-integrity:
     key: ${AUDIT_INTEGRITY_KEY:}

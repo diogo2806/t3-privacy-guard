@@ -7,7 +7,7 @@ import { RemediationPanel } from './RemediationPanel';
 
 const action: ActionProposal = {
   id: 'action-1', incidentId: 'incident-1', requestId: 'request-1', action: 'revoke-credential',
-  resource: 'credential:test', purpose: 'incident-remediation', host: 'postman-echo.com',
+  resource: 'credential:test', purpose: 'incident-remediation', host: 'security-api.internal',
   fields: ['incident_id', 'credential_id', 'reason'],
   normalPayload: { incident_id: 'inc-demo-001', credential_id: 'cred-demo-001', reason: 'suspected compromise' },
   privateRefs: [], status: 'REMEDIATION_AUTHORIZED', createdAt: '2026-09-12T18:00:00Z',
@@ -82,7 +82,7 @@ describe('RemediationPanel', () => {
   it('shows destination, human provenance, proof boundary and trusted payload before execution', () => {
     renderPanel(null);
     expect(screen.getByText('Approved destination')).toBeInTheDocument();
-    expect(screen.getByText('postman-echo.com')).toBeInTheDocument();
+    expect(screen.getByText('security-api.internal')).toBeInTheDocument();
     expect(screen.getByText('Authorized by')).toBeInTheDocument();
     expect(screen.getByText('ops-reviewer')).toBeInTheDocument();
     expect(screen.getByText('Authorized at')).toBeInTheDocument();
@@ -93,7 +93,8 @@ describe('RemediationPanel', () => {
     expect(screen.getByRole('region', { name: 'Guard runtime payload minimization' })).toBeInTheDocument();
     expect(screen.getByText('Requested fields')).toBeInTheDocument();
     expect(screen.getByText('Allowed for egress')).toBeInTheDocument();
-    expect(screen.getByText('Trusted synthetic values')).toBeInTheDocument();
+    expect(screen.getByText('Trusted values from the incident')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/synthetic/i);
     expect(screen.getByText('Protected egress payload')).toBeInTheDocument();
     expect(screen.getAllByText('reason=suspected compromise').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText(/Human authorization is bound to the authenticated approver/i)).toBeInTheDocument();
@@ -162,7 +163,7 @@ describe('RemediationPanel', () => {
     expect(screen.getByText('Plaintext visible to app')).toBeInTheDocument();
     expect(screen.getByText('NO')).toBeInTheDocument();
     expect(screen.getByText(/Guard runtime resolves the private recipient inside protected execution/i)).toBeInTheDocument();
-    expect(screen.getByText(/plaintext recipient is not returned to the browser or the Java backend/i)).toBeInTheDocument();
+    expect(screen.getByText(/plaintext recipient is not returned to the browser or stored by the application/i)).toBeInTheDocument();
     expect(screen.getByText('One-time authorization proof')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Execute protected security notification' })).toBeInTheDocument();
     expect(document.body.textContent).not.toContain('@');
@@ -189,18 +190,72 @@ describe('RemediationPanel', () => {
     expect(document.body.textContent).not.toContain('@');
   });
 
-  it('explains destination substitution as a new evaluation and authorization, not a generic outage', () => {
+  it('explains destination substitution as nothing sent and a new action, not a generic outage', () => {
     renderPanel(execution('FAILED', { failureCode: 'EXECUTION_DESTINATION_CHANGED', operationId: null, httpCode: null }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/Destination changed/i);
-    expect(screen.getByRole('alert')).toHaveTextContent(/Create a new action/i);
-    expect(screen.getByRole('alert')).toHaveTextContent(/authorize it before executing again/i);
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(/configured destination is no longer the one that was approved/i);
+    expect(alert).toHaveTextContent(/Nothing was sent to the external system/i);
+    expect(alert).toHaveTextContent(/Propose and authorize a new action/i);
   });
 
-  it('explains a policy change after approval as a new evaluation and authorization', () => {
+  it('explains a policy change after approval as nothing sent and a new action', () => {
     renderPanel(execution('FAILED', { failureCode: 'POLICY_CHANGED_AFTER_AUTHORIZATION', operationId: null, httpCode: null }));
-    expect(screen.getByRole('alert')).toHaveTextContent(/Policy changed/i);
-    expect(screen.getByRole('alert')).toHaveTextContent(/before any external call/i);
-    expect(screen.queryByText(/Execution failed before a verified completion state/i)).not.toBeInTheDocument();
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(/newer policy version became active after this remediation was approved/i);
+    expect(alert).toHaveTextContent(/Nothing was sent to the external system/i);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it.each([
+    ['AUTHORIZATION_REPLAYED', /one-time authorization proof had already been used/i],
+    ['EXECUTOR_NOT_GRANTED', /Protected Executor is not granted the function/i],
+    ['CONFIGURATION_MISSING', /security endpoint address or its credential is not configured/i],
+    ['PRIVATE_VALUE_UNAVAILABLE', /verified email\) is not configured/i],
+  ])('explains the refusal %s in a sentence and keeps the code small beside it', (failureCode, sentence) => {
+    renderPanel(execution('FAILED', { failureCode, operationId: null, httpCode: null }));
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(sentence);
+    expect(alert).toHaveTextContent(/Nothing was sent to the external system\. Propose and authorize a new action to try again\./);
+    expect(within(alert).getByText(failureCode).closest('small')).toHaveClass('technical-code');
+    expect(screen.queryByText(/Last state/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Execute protected/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Verify external state' })).not.toBeInTheDocument();
+  });
+
+  it('explains a refusal code it does not know with a generic sentence, still showing the code', () => {
+    renderPanel(execution('FAILED', { failureCode: 'SOME_FUTURE_CODE', operationId: null, httpCode: null }));
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent(/Guard runtime refused this execution before sending anything\. Nothing was sent to the external system/);
+    expect(within(alert).getByText('SOME_FUTURE_CODE')).toBeInTheDocument();
+  });
+
+  it('explains a failed execution that carries no code at all', () => {
+    renderPanel(execution('FAILED', { failureCode: null, operationId: null, httpCode: null }));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/Guard runtime refused this execution before sending anything/);
+    expect(screen.getByRole('alert').querySelector('.technical-code')).toBeNull();
+  });
+
+  it('shortens a long real value on screen and keeps it whole on hover', () => {
+    const summary = `Privileged activity outside the change window. ${'Detail of the observed sequence. '.repeat(12)}`.trim();
+    renderPanel(null, vi.fn(), { ...action, fields: [...action.fields, 'summary'], normalPayload: { ...action.normalPayload, summary } },
+      { ...decision, allowedFields: [...action.fields, 'summary'] });
+
+    const shown = screen.getAllByTitle(summary);
+    expect(shown).toHaveLength(2);
+    expect(shown[0]).toHaveTextContent(`summary=${summary.slice(0, 120)}…`);
+    expect(document.body.textContent).not.toContain(summary);
+  });
+
+  it('never prints a machine-generated payload value', () => {
+    const uuid = '3f2b8c1e-9a4d-4e7b-8c2f-1a2b3c4d5e6f';
+    renderPanel(null, vi.fn(), { ...action, normalPayload: { ...action.normalPayload, incident_id: uuid } });
+
+    expect(document.body.textContent).not.toContain(uuid);
+    expect(screen.getAllByText('incident_id=internal reference')).toHaveLength(2);
+    expect(screen.getAllByText('credential_id=cred-demo-001')).toHaveLength(2);
   });
 
   it('marks the Guard runtime proof boundary verified only after protected execution returns an HTTP result', () => {
@@ -221,6 +276,10 @@ describe('RemediationPanel', () => {
     const user = userEvent.setup();
     const onVerify = renderPanel(execution('UNVERIFIED', { failureCode: 'VERIFICATION_UNAVAILABLE' }));
     expect(screen.getAllByText('UNVERIFIED')).toHaveLength(2);
+    // An unproven outcome is never described as "nothing was sent": something may have reached the external system.
+    expect(screen.getByText(/external verification could not be reached\. The system will not send it again automatically\./i)).toBeInTheDocument();
+    expect(screen.getByText('VERIFICATION_UNAVAILABLE').closest('small')).toHaveClass('technical-code');
+    expect(document.body.textContent).not.toMatch(/Nothing was sent/);
     expect(screen.queryByRole('button', { name: 'Execute protected credential revocation' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Verify external state' }));
     expect(onVerify).toHaveBeenCalledTimes(1);

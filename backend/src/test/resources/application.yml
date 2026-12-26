@@ -8,6 +8,10 @@ spring:
     hibernate:
       ddl-auto: create-drop
     open-in-view: false
+  # As in the default (H2) configuration: the entities define the schema. The PostgreSQL migrations run only with the
+  # "postgres" profile (PostgresMigrationTest), never against H2.
+  flyway:
+    enabled: false
 server:
   servlet:
     session:
@@ -22,16 +26,16 @@ management:
         include: health,info,prometheus
 privacy-guard:
   guard-runtime:
-    url: http://localhost:3101
-    proposal-token: test-runtime-proposal-token-1234567890
-    policy-admin-token: test-runtime-policy-admin-token-1234567890
-    executor-token: test-runtime-executor-token-1234567890
+    # Each test context gets its own runtime files; every property below is read by exactly one bean.
+    policy-file: policy/privacy-guard-policy.json
+    policy-dir: ${java.io.tmpdir}/privacy-guard-test/${random.uuid}/policy
+    replay-file: ${java.io.tmpdir}/privacy-guard-test/${random.uuid}/execution-nonces.json
+    activity-file: ${java.io.tmpdir}/privacy-guard-test/${random.uuid}/activity.jsonl
   metrics:
     token: test-metrics-token-1234567890123456789012
   mcp:
     token: test-mcp-token-123456789012345678901234
   remediation-capability:
-    private-key-pkcs8: MC4CAQAwBQYDK2VwBCIEIAv4OIfbF/R/i9uL6wgRalq2gperSKNx+Ig9BuS9L4qS
     ttl-seconds: 60
   audit-integrity:
     key: test-audit-integrity-key-12345678901234567890

@@ -20,8 +20,6 @@ describe('AuditIntegrityStatus', () => {
     ['BROKEN', 'Integrity broken', 'alert'],
     ['KEY_MISMATCH', 'Verification key unavailable', 'alert'],
     ['LEGACY_UNVERIFIED', 'Legacy events unverified', 'status'],
-    ['PURGED', 'Removed by retention', 'status'],
-    ['NOT_AVAILABLE', 'Integrity not available', 'status'],
   ] as const)('renders %s with honest copy and semantics', (state, label, role) => {
     render(<AuditIntegrityStatus integrity={integrity(state)} />);
 
@@ -29,13 +27,9 @@ describe('AuditIntegrityStatus', () => {
     expect(screen.getByRole('heading', { name: `Local audit integrity · ${label}` })).toBeInTheDocument();
   });
 
-  it('never describes legacy or purged history as verified', () => {
-    const { rerender } = render(<AuditIntegrityStatus integrity={integrity('LEGACY_UNVERIFIED')} />);
+  it('never describes legacy history as verified', () => {
+    render(<AuditIntegrityStatus integrity={integrity('LEGACY_UNVERIFIED')} />);
     expect(screen.getByText(/predate HMAC protection/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Integrity verified/)).not.toBeInTheDocument();
-
-    rerender(<AuditIntegrityStatus integrity={integrity('PURGED')} />);
-    expect(screen.getByText(/removed by the incident retention policy/i)).toBeInTheDocument();
     expect(screen.queryByText(/Integrity verified/)).not.toBeInTheDocument();
   });
 });

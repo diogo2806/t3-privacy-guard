@@ -14,7 +14,8 @@ interface IncidentWorkspaceQueueProps {
   detailLoading: boolean;
   detailError: string | null;
   onSelect: (item: IncidentWorkspaceItem) => void;
-  onRetry: () => void;
+  /** Re-reads the queue. Used by the Refresh button and by Retry after a failed load. */
+  onRefresh: () => void;
   onRetrySelected: () => void;
 }
 
@@ -47,6 +48,11 @@ function formatCreatedAt(value: string): string {
   return Number.isNaN(date.getTime()) ? 'Time unavailable' : date.toLocaleString();
 }
 
+function formatUpdatedAt(value: string): string | null {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toLocaleTimeString();
+}
+
 function attentionLabel(count: number): string {
   return count === 1 ? '1 incident needs attention' : `${count} incidents need attention`;
 }
@@ -69,13 +75,14 @@ export function IncidentWorkspaceQueue({
   detailLoading,
   detailError,
   onSelect,
-  onRetry,
+  onRefresh,
   onRetrySelected,
 }: IncidentWorkspaceQueueProps) {
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('ALL');
   const incidents = workspace?.incidents ?? [];
   const visibleIncidents = incidents.filter((item) => matchesSourceFilter(item, sourceFilter));
   const attentionCount = workspace?.attentionCount ?? 0;
+  const updatedAt = workspace ? formatUpdatedAt(workspace.generatedAt) : null;
 
   return (
     <Surface className="incident-workspace" aria-labelledby="incident-workspace-title">
@@ -84,18 +91,25 @@ export function IncidentWorkspaceQueue({
         title="Incident workspace"
         titleId="incident-workspace-title"
         icon={<ListChecks aria-hidden="true" />}
-        compact={false}
+       
         trailing={<StatusBadge tone={attentionCount > 0 ? 'high' : 'low'}>{attentionLabel(attentionCount)}</StatusBadge>}
       />
       <p className="card-copy">Select any active incident to resume its existing protected flow. Selecting a case never authorizes, executes, or verifies an action.</p>
-      <p className="card-copy" role="group" aria-label="Source filter">
-        <strong>Source filter:</strong>{' '}
-        <Button variant={sourceFilter === 'ALL' ? 'primary' : 'ghost'} aria-pressed={sourceFilter === 'ALL'} onClick={() => setSourceFilter('ALL')}>All</Button>{' '}
-        <Button variant={sourceFilter === 'EXTERNAL' ? 'primary' : 'ghost'} aria-pressed={sourceFilter === 'EXTERNAL'} onClick={() => setSourceFilter('EXTERNAL')}>External</Button>{' '}
-        <Button variant={sourceFilter === 'DEMO' ? 'primary' : 'ghost'} aria-pressed={sourceFilter === 'DEMO'} onClick={() => setSourceFilter('DEMO')}>Demo</Button>
-      </p>
+      <div className="incident-workspace-toolbar">
+        <div className="incident-workspace-filter" role="group" aria-label="Source filter">
+          <strong>Source filter:</strong>
+          <Button variant={sourceFilter === 'ALL' ? 'primary' : 'ghost'} aria-pressed={sourceFilter === 'ALL'} onClick={() => setSourceFilter('ALL')}>All</Button>
+          <Button variant={sourceFilter === 'EXTERNAL' ? 'primary' : 'ghost'} aria-pressed={sourceFilter === 'EXTERNAL'} onClick={() => setSourceFilter('EXTERNAL')}>External</Button>
+          <Button variant={sourceFilter === 'DEMO' ? 'primary' : 'ghost'} aria-pressed={sourceFilter === 'DEMO'} onClick={() => setSourceFilter('DEMO')}>Demo</Button>
+        </div>
+        <div className="incident-workspace-refresh">
+          {updatedAt && workspace && <span>Updated <time dateTime={workspace.generatedAt}>{updatedAt}</time></span>}
+          <Button variant="ghost" onClick={onRefresh} disabled={loading}><RefreshCw aria-hidden="true" />{loading ? 'Refreshing…' : 'Refresh'}</Button>
+        </div>
+      </div>
 
-      {loading && <p className="incident-workspace-status" role="status">Loading active incidents…</p>}
+      {/* A refresh keeps the list already on screen; only the first load has nothing to show. */}
+      {loading && !workspace && <p className="incident-workspace-status" role="status">Loading active incidents…</p>}
 
       {!loading && error && (
         <div className="incident-workspace-feedback" role="alert">
@@ -103,25 +117,25 @@ export function IncidentWorkspaceQueue({
             <strong>Incident workspace could not be loaded.</strong>
             <p>{error}</p>
           </div>
-          <Button variant="secondary" onClick={onRetry}><RefreshCw aria-hidden="true" /> Retry</Button>
+          <Button variant="secondary" onClick={onRefresh}><RefreshCw aria-hidden="true" /> Retry</Button>
         </div>
       )}
 
-      {!loading && !error && incidents.length === 0 && (
+      {workspace && !error && incidents.length === 0 && (
         <div className="incident-workspace-empty">
           <strong>No active incidents.</strong>
           <p>Run a scenario or wait for a new incident to start a protected decision flow.</p>
         </div>
       )}
 
-      {!loading && !error && incidents.length > 0 && visibleIncidents.length === 0 && (
+      {workspace && !error && incidents.length > 0 && visibleIncidents.length === 0 && (
         <div className="incident-workspace-empty">
           <strong>No incidents match this source filter.</strong>
           <p>Choose another source filter to review the remaining active incidents.</p>
         </div>
       )}
 
-      {!loading && !error && visibleIncidents.length > 0 && (
+      {!error && visibleIncidents.length > 0 && (
         <ul className="incident-workspace-list" aria-label="Active incidents">
           {visibleIncidents.map((item) => {
             const selected = selectedIncidentId === item.id;

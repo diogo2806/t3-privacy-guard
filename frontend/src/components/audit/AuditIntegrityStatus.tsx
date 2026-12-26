@@ -1,4 +1,4 @@
-import { AlertTriangle, KeyRound, ShieldCheck, ShieldQuestion, Trash2 } from 'lucide-react';
+import { AlertTriangle, KeyRound, ShieldCheck, ShieldQuestion } from 'lucide-react';
 import type { AuditIntegrity, AuditIntegrityState } from '../../services/privacyGuardApi';
 
 const COPY: Record<AuditIntegrityState, { label: string; guidance: string; className: string }> = {
@@ -22,23 +22,12 @@ const COPY: Record<AuditIntegrityState, { label: string; guidance: string; class
     guidance: 'Older events predate HMAC protection. They are preserved as legacy history and are not presented as cryptographically verified.',
     className: 'audit-provenance-note-warning',
   },
-  PURGED: {
-    label: 'Removed by retention',
-    guidance: 'Audit content was removed by the incident retention policy and is not presented as verified.',
-    className: '',
-  },
-  NOT_AVAILABLE: {
-    label: 'Integrity not available',
-    guidance: 'No retained local audit proof is available for verification.',
-    className: 'audit-provenance-note-warning',
-  },
 };
 
 function StateIcon({ state }: { state: AuditIntegrityState }) {
   if (state === 'VERIFIED') return <ShieldCheck aria-hidden="true" />;
   if (state === 'BROKEN') return <AlertTriangle aria-hidden="true" />;
   if (state === 'KEY_MISMATCH') return <KeyRound aria-hidden="true" />;
-  if (state === 'PURGED') return <Trash2 aria-hidden="true" />;
   return <ShieldQuestion aria-hidden="true" />;
 }
 

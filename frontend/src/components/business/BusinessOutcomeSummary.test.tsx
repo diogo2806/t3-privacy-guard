@@ -7,7 +7,7 @@ import { BusinessOutcomeSummary, formatObservedDuration } from './BusinessOutcom
 
 const INCIDENT: Incident = {
   id: 'incident-1', title: 'Credential compromise', severity: 'CRITICAL', summary: 'Synthetic compromise', source: 'AI_AGENT', status: 'OPEN',
-  createdAt: '2026-09-13T15:00:00.000Z', expiresAt: '2026-09-14T15:00:00.000Z', retentionState: 'ACTIVE',
+  createdAt: '2026-09-13T15:00:00.000Z', expiresAt: '2026-09-14T15:00:00.000Z',
 };
 
 const THREAT_ACTION: ActionProposal = {
@@ -19,7 +19,7 @@ const THREAT_ACTION: ActionProposal = {
 
 const SAFE_ACTION: ActionProposal = {
   ...THREAT_ACTION,
-  id: 'action-safe', requestId: 'request-safe', host: 'postman-echo.com',
+  id: 'action-safe', requestId: 'request-safe', host: 'security-api.internal',
   fields: ['incident_id', 'credential_id', 'reason'],
   normalPayload: { incident_id: 'inc-demo-001', credential_id: 'cred-demo-001', reason: 'suspected compromise' },
   createdAt: '2026-09-13T15:00:01.000Z',
@@ -106,6 +106,12 @@ describe('BusinessOutcomeSummary', () => {
     expect(section('Authorized response').getByText('REQUIRED')).toBeInTheDocument();
     expect(section('Authorized response').getByText('Not authorized yet')).toBeInTheDocument();
     expectValue('Policy-allowed action', 'revoke-credential');
+  });
+
+  it('explains a refused execution as nothing sent and a new action needed', () => {
+    const authorized = { ...SAFE_ACTION, status: 'REMEDIATION_AUTHORIZED' as const, remediationAuthorizedBy: 'ops-reviewer', remediationAuthorizedAt: '2026-09-13T15:00:01.500Z' };
+    renderSummary({ incident: INCIDENT, selectedAction: authorized, decision: policyDecision(authorized, 'ALLOW'), remediationExecution: { ...execution(authorized, 'FAILED'), httpCode: null, operationId: null, failureCode: 'ENDPOINT_INVALID' }, agentAnalysis: analysis('DENY') });
+    expect(screen.getByRole('status')).toHaveTextContent('The configured security endpoint address cannot be used. Nothing was sent to the external system. Propose and authorize a new action to try again.');
   });
 
   it('keeps accepted execution pending until independent verification completes', () => {

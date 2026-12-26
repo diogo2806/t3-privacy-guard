@@ -21,7 +21,7 @@ export function EnterpriseScenarioCatalog({ selectedId, busy, onSelect }: Props)
   const selected = ENTERPRISE_SCENARIOS.find((scenario) => scenario.id === selectedId) ?? ENTERPRISE_SCENARIOS[0];
 
   return (
-    <Surface className="scenario-catalog" aria-labelledby="enterprise-scenarios-title">
+    <Surface aria-labelledby="enterprise-scenarios-title">
       <SectionHeader eyebrow="Scenario" title="Choose the business risk" titleId="enterprise-scenarios-title" icon={<ShieldAlert aria-hidden="true" />} />
       <p className="card-copy">Selecting a scenario prepares synthetic input only. It never grants permission or executes an action.</p>
       <div className="scenario-catalog-grid" role="list" aria-label="Enterprise demonstration scenarios">

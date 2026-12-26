@@ -6,6 +6,8 @@ import type {
   RemediationExecution,
   SystemStatus,
 } from '../../services/privacyGuardApi';
+import { refusalExplanation } from '../remediation/failureCodes';
+import { hasProtectedExecutor, humanAuthorizationReason, humanAuthorizationState, isExecutableDecision, isHumanAuthorized, type HumanAuthorizationState } from '../remediation/remediationRules';
 import { Button } from '../ui/Button';
 
 interface Props {
@@ -37,22 +39,44 @@ function readinessState(status: SystemStatus | null, loading: boolean): { classN
     return { className: 'trust-readiness-pending', label: 'Guard runtime authorization ready · external execution unconfirmed' };
   }
   if (status?.evaluationReady) return { className: 'trust-readiness-pending', label: 'Evaluation ready · execution blocked' };
-  if (status?.delegationMemberState === 'SCHEDULED' || status?.executorDelegationMemberState === 'SCHEDULED') return { className: 'trust-readiness-pending', label: 'Function grant scheduled' };
   if (status?.delegationEffectiveState === 'DENIED' || status?.executorDelegationEffectiveState === 'DENIED') return { className: 'trust-readiness-unavailable', label: 'Effective access denied' };
   if (status?.delegationEffectiveState === 'UNKNOWN' || status?.executorDelegationEffectiveState === 'UNKNOWN') return { className: 'trust-readiness-unavailable', label: 'Effective access unknown' };
   return { className: 'trust-readiness-unavailable', label: 'Guard runtime controls unavailable' };
 }
 
-function isHumanAuthorized(action: ActionProposal | null): boolean {
-  return action?.status === 'REMEDIATION_AUTHORIZED' || action?.status === 'REMEDIATED';
+const HUMAN_STATE_LABEL: Record<HumanAuthorizationState, string> = {
+  WAITING: 'NOT NEEDED YET',
+  AUTHORIZED: 'AUTHORIZED',
+  REQUIRED: 'REQUIRED',
+  NOT_APPLICABLE: 'NOT APPLICABLE',
+  NOT_EXECUTABLE: 'NOT AVAILABLE',
+};
+
+function notExecutableDetail(action: ActionProposal | null, decision: PolicyDecision | null): string {
+  if (!hasProtectedExecutor(action)) {
+    return 'Policy did not deny this proposal, but no protected executor exists for this action. There is nothing to authorize or execute.';
+  }
+  return decision?.decision === 'REDACT'
+    ? 'The minimized result no longer satisfies the minimum this protected action needs, so it cannot be authorized.'
+    : 'The policy result does not satisfy the minimum this protected action needs, so it cannot be authorized.';
+}
+
+function humanDetail(state: HumanAuthorizationState, action: ActionProposal | null, decision: PolicyDecision | null): string {
+  if (state === 'AUTHORIZED') return 'Authorization is recorded and bound to the current Protected Executor identity.';
+  if (state === 'REQUIRED') return humanAuthorizationReason(decision);
+  if (state === 'NOT_APPLICABLE') return 'A denied proposal cannot be authorized.';
+  if (state === 'NOT_EXECUTABLE') return notExecutableDetail(action, decision);
+  return 'Human authorization applies only after policy returns an executable result.';
 }
 
 function blockedExecutionDetail(
+  action: ActionProposal | null,
   decision: PolicyDecision | null,
-  authorized: boolean,
+  human: HumanAuthorizationState,
+  executable: boolean,
   status: SystemStatus | null,
 ): string {
-  if (decision?.decision === 'ALLOW' && authorized) {
+  if (human === 'AUTHORIZED' && executable) {
     if (status?.protectedRemediationReady && !status.enterpriseIntegrationReady) {
       return 'Guard runtime authorization is ready, but the external execution integration is not configured or not ready.';
     }
@@ -60,6 +84,7 @@ function blockedExecutionDetail(
       return 'Human authorization is recorded, but Protected Executor Guard runtime access is not ready.';
     }
   }
+  if (human === 'NOT_EXECUTABLE') return notExecutableDetail(action, decision);
   return 'No protected side effect is available yet.';
 }
 
@@ -71,15 +96,25 @@ function trustSteps(
   status: SystemStatus | null,
 ): TrustStep[] {
   const proposalReceived = Boolean(agentAnalysis || selectedAction);
-  const authorized = isHumanAuthorized(selectedAction);
+  const human = humanAuthorizationState(selectedAction, decision);
+  const executable = isExecutableDecision(selectedAction, decision);
   const policyTone: StepTone = !decision ? 'pending' : decision.decision === 'ALLOW' ? 'success' : decision.decision === 'REDACT' ? 'warning' : 'danger';
-  const humanState = decision?.decision === 'ALLOW' ? authorized ? 'AUTHORIZED' : 'REQUIRED' : 'NOT NEEDED YET';
-  const humanTone: StepTone = humanState === 'AUTHORIZED' ? 'success' : humanState === 'REQUIRED' ? 'warning' : 'pending';
+  const humanState = HUMAN_STATE_LABEL[human];
+  const humanTone: StepTone = human === 'AUTHORIZED' ? 'success' : human === 'REQUIRED' ? 'warning' : 'pending';
   const externalExecutionReady = Boolean(status?.protectedRemediationReady && status.enterpriseIntegrationReady);
+  const policyDetail = !decision
+    ? 'Guard runtime policy has not produced a decision yet.'
+    : decision.decision === 'ALLOW'
+      ? 'Policy allows the proposal to continue; it does not execute automatically.'
+      : decision.decision === 'REDACT'
+        ? executable
+          ? 'Policy removed unnecessary data. The remaining minimum can continue to human authorization.'
+          : 'The proposal must be minimized before it may continue.'
+        : 'Policy blocked the proposal before protected egress.';
 
   let executionState = 'BLOCKED';
   let executionTone: StepTone = 'pending';
-  if (decision?.decision === 'ALLOW' && authorized && externalExecutionReady) executionState = 'READY';
+  if (executable && human === 'AUTHORIZED' && externalExecutionReady) executionState = 'READY';
   if (execution?.state === 'EXECUTING') { executionState = 'EXECUTING'; executionTone = 'info'; }
   if (execution?.state === 'PENDING_VERIFICATION') { executionState = 'ACCEPTED'; executionTone = 'warning'; }
   if (execution?.state === 'COMPLETED') { executionState = 'ACCEPTED'; executionTone = 'success'; }
@@ -94,9 +129,9 @@ function trustSteps(
 
   return [
     { label: 'AI', state: proposalReceived ? 'RECEIVED' : 'WAITING', detail: proposalReceived ? 'A structured action proposal exists. The Proposal Agent can request policy evaluation but cannot execute protected actions.' : 'Waiting for an agent proposal.', tone: proposalReceived ? 'info' : 'pending', icon: BrainCircuit },
-    { label: 'Policy', state: decision?.decision ?? (selectedAction?.status === 'PENDING' ? 'PENDING' : 'WAITING'), detail: !decision ? 'Guard runtime policy has not produced a decision yet.' : decision.decision === 'ALLOW' ? 'Policy allows the proposal to continue; it does not execute automatically.' : decision.decision === 'REDACT' ? 'The proposal must be minimized before it may continue.' : 'Policy blocked the proposal before protected egress.', tone: policyTone, icon: ShieldCheck },
-    { label: 'Human', state: humanState, detail: humanState === 'AUTHORIZED' ? 'Authorization is recorded and bound to the current Protected Executor identity.' : humanState === 'REQUIRED' ? 'A human must authorize before the Protected Executor may be invoked.' : 'Human authorization applies only after an ALLOW decision.', tone: humanTone, icon: UserCheck },
-    { label: 'Execute', state: executionState, detail: executionState === 'BLOCKED' ? blockedExecutionDetail(decision, authorized, status) : executionState === 'READY' ? 'The authorized request may invoke the separate Protected Executor and configured external integration.' : executionState === 'EXECUTING' ? 'The Protected Executor durably claimed execution and it is in progress.' : executionState === 'ACCEPTED' ? 'The external action was accepted; acceptance is not completion.' : executionState === 'UNVERIFIED' ? 'The external outcome is ambiguous and is not reported as completed.' : 'Execution failed without verified completion.', tone: executionTone, icon: ServerCog },
+    { label: 'Policy', state: decision?.decision ?? (selectedAction?.status === 'PENDING' ? 'PENDING' : 'WAITING'), detail: policyDetail, tone: policyTone, icon: ShieldCheck },
+    { label: 'Human', state: humanState, detail: humanDetail(human, selectedAction, decision), tone: humanTone, icon: UserCheck },
+    { label: 'Execute', state: executionState, detail: executionState === 'BLOCKED' ? blockedExecutionDetail(selectedAction, decision, human, executable, status) : executionState === 'READY' ? 'The authorized request may invoke the Protected Executor and the configured external integration.' : executionState === 'EXECUTING' ? 'The Protected Executor durably claimed execution and it is in progress.' : executionState === 'ACCEPTED' ? 'The external action was accepted; acceptance is not completion.' : executionState === 'UNVERIFIED' ? 'The external outcome is ambiguous and is not reported as completed.' : refusalExplanation(execution?.failureCode), tone: executionTone, icon: ServerCog },
     { label: 'Verify', state: verificationState, detail: verificationState === 'VERIFIED' ? 'Independent read-back confirmed the expected external state.' : verificationState === 'PENDING' ? 'Completion is waiting for independent read-back.' : verificationState === 'UNVERIFIED' ? 'Independent verification did not prove completion.' : 'No verified completion is claimed yet.', tone: verificationTone, icon: BadgeCheck },
   ];
 }
@@ -113,7 +148,6 @@ function externalIntegrationMessage(status: SystemStatus): string | null {
 }
 
 function resultMessage(decision: PolicyDecision | null, selectedAction: ActionProposal | null, execution: RemediationExecution | null, statusLoading: boolean, proposalReceived: boolean, status: SystemStatus | null): string {
-  if (!statusLoading && status?.delegationMemberState === 'SCHEDULED') return 'The Proposal function grant is scheduled, so policy evaluation is not ready.';
   if (!statusLoading && status?.delegationEffectiveState === 'DENIED') return 'Guard runtime denied the effective access required for evaluation. The system fails closed.';
   if (!statusLoading && status?.delegationEffectiveState === 'UNKNOWN') return 'Proposal effective Guard runtime access could not be confirmed. The system fails closed.';
   if (!statusLoading && status?.evaluationReady && !status.protectedRemediationReady) {
@@ -126,14 +160,25 @@ function resultMessage(decision: PolicyDecision | null, selectedAction: ActionPr
   if (!proposalReceived) return integrationMessage ?? 'Analyze a synthetic scenario. The AI can propose, but it cannot authorize or execute.';
   if (!decision) return selectedAction?.status === 'PENDING' ? 'The proposal is waiting for Guard runtime policy evaluation.' : 'A proposal exists, but Guard runtime policy has not produced a decision yet.';
   if (decision.decision === 'DENY') return 'Proposal blocked before protected egress. No execution is claimed.';
-  if (decision.decision === 'REDACT') return 'Data minimization is required before the action may continue.';
+  const human = humanAuthorizationState(selectedAction, decision);
+  if (human === 'NOT_EXECUTABLE') {
+    if (!hasProtectedExecutor(selectedAction)) return 'Policy did not deny the proposal, but this action has no protected executor. Nothing can be authorized or executed for it.';
+    return decision.decision === 'REDACT'
+      ? 'Data minimization is required before the action may continue.'
+      : 'The policy result does not satisfy the minimum this protected action needs. Execution remains blocked.';
+  }
+  if (human === 'REQUIRED') {
+    return decision.decision === 'REDACT'
+      ? 'Guard runtime minimized the request to an executable minimum. Human authorization is the next required action before protected execution.'
+      : 'Human authorization is the next required action before protected execution.';
+  }
   if (!isHumanAuthorized(selectedAction)) return 'Human authorization is the next required action before protected execution.';
   if (integrationMessage) return integrationMessage;
   if (!execution) return 'Authorization is recorded. Protected execution has not started.';
   if (execution.state === 'EXECUTING') return 'Protected execution is in progress. Completion is not claimed.';
   if (execution.state === 'PENDING_VERIFICATION') return 'External execution was accepted. Independent verification is the next required action.';
   if (execution.state === 'UNVERIFIED') return 'The external outcome is unverified. The system does not claim completion.';
-  if (execution.state === 'FAILED') return 'Protected execution failed. No verified completion is claimed.';
+  if (execution.state === 'FAILED') return refusalExplanation(execution.failureCode);
   return 'Independent read-back verified the external state. Remediation is COMPLETED.';
 }
 

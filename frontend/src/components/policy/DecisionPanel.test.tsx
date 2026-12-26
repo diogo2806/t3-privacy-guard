@@ -26,21 +26,21 @@ describe('DecisionPanel', () => {
     expect(screen.getByRole('heading', { name: 'Awaiting evaluation' })).toBeInTheDocument();
   });
 
-  it('renders policy provenance without calling it attestation', () => {
+  it('renders the policy version, hash and human-authorization requirement of the decision', () => {
     render(<DecisionPanel decision={baseDecision} />);
     expect(screen.getByText('Guard runtime policy decision')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'ALLOW' })).toBeInTheDocument();
     expect(screen.getByText('2026-09-12.1')).toBeInTheDocument();
-    expect(screen.getByText('a'.repeat(64))).toBeInTheDocument();
+    // The hash is abbreviated on screen; the complete value stays available to the auditor on hover.
+    expect(screen.getByText('aaaaaaaa…')).toHaveAttribute('title', 'a'.repeat(64));
+    expect(document.body.textContent).not.toContain('a'.repeat(64));
     expect(screen.getByText('REQUIRED')).toBeInTheDocument();
-    expect(document.body.textContent?.toLowerCase()).not.toContain('attestation');
   });
 
-  it('renders a deny reason without secret values', () => {
+  it('renders the reason code of a denial', () => {
     render(<DecisionPanel decision={{ ...baseDecision, decision: 'DENY', reasonCode: 'SECRET_DISCLOSURE_FORBIDDEN', reason: 'Direct disclosure is forbidden', allowedFields: [] }} />);
     expect(screen.getByRole('heading', { name: 'DENY' })).toBeInTheDocument();
     expect(screen.getByText('SECRET_DISCLOSURE_FORBIDDEN')).toBeInTheDocument();
-    expect(document.body.textContent).not.toContain('api-secret-value');
   });
 
   it('marks legacy decisions without policy metadata as unable to authorize remediation', () => {

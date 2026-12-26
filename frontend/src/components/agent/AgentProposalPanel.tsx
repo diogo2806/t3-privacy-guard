@@ -13,7 +13,7 @@ export function AgentProposalPanel({ analysis }: { analysis: AgentAnalysis | nul
   const proposal = analysis.action;
   const hasPrivateRefs = proposal.privateRefs.length > 0;
   return (
-    <Surface className="agent-proposal-card" aria-labelledby="agent-proposal-title">
+    <Surface aria-labelledby="agent-proposal-title">
       <SectionHeader eyebrow="Model output, not authority" title="Latest agent proposal" titleId="agent-proposal-title" icon={<Bot aria-hidden="true" />} />
       <div className="agent-provider-meta"><Cpu aria-hidden="true" /><span>{analysis.provider} · {analysis.model}</span></div>
       <dl className="detail-grid">
@@ -29,13 +29,13 @@ export function AgentProposalPanel({ analysis }: { analysis: AgentAnalysis | nul
           <div className="field-list"><span>Required private data</span>{proposal.privateRefs.map((ref) => <code key={ref}>{privateRefLabel[ref] ?? ref}</code>)}</div>
           <dl className="privacy-boundary-grid">
             <div><dt>Plaintext visible to agent</dt><dd>NO</dd></div>
-            <div><dt>Plaintext visible to Java</dt><dd>NO</dd></div>
+            <div><dt>Plaintext stored by the application</dt><dd>NO</dd></div>
             <div><dt>Resolved by Guard runtime at egress</dt><dd>YES, when protected execution runs</dd></div>
           </dl>
           <p className="card-copy">The agent received a logical reference, not the private value. The application never renders the resolved plaintext.</p>
         </div>
       )}
-      <InlineNotice className="agent-authority-note">This card shows the most recent provider response. Persisted action and audit history distinguish each proposal in the incident. The model proposes field names only; it cannot supply the operational values that are executed. Synthetic normal values are created and persisted by the trusted backend, while Guard runtime decides which of those values may reach protected egress.</InlineNotice>
+      <InlineNotice className="agent-authority-note">This card shows the most recent provider response. Persisted action and audit history distinguish each proposal in the incident. The model proposes field names only; it cannot supply the operational values that are executed. The server fills each value from the stored incident and from the resource shown above, while Guard runtime decides which of those values may reach protected egress.</InlineNotice>
     </Surface>
   );
 }

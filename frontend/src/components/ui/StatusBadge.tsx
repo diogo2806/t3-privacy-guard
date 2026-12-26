@@ -1,6 +1,10 @@
 import type { ReactNode } from 'react';
 
-export type StatusBadgeTone = 'low' | 'medium' | 'high' | 'critical';
+/** Severity scale, rendered as an outlined badge. */
+export type SeverityTone = 'low' | 'medium' | 'high' | 'critical';
+/** Operational state, rendered as a compact pill. */
+export type StateTone = 'ok' | 'off' | 'pending';
+export type StatusBadgeTone = SeverityTone | StateTone;
 
 interface StatusBadgeProps {
   tone?: StatusBadgeTone;
@@ -8,6 +12,9 @@ interface StatusBadgeProps {
   className?: string;
 }
 
+const STATE_TONES: readonly StatusBadgeTone[] = ['ok', 'off', 'pending'];
+
 export function StatusBadge({ tone = 'medium', children, className = '' }: StatusBadgeProps) {
-  return <span className={`severity-badge severity-badge-${tone} ${className}`.trim()}>{children}</span>;
+  const family = STATE_TONES.includes(tone) ? 'status-pill' : 'severity-badge';
+  return <span className={`${family} ${family}-${tone} ${className}`.trim()}>{children}</span>;
 }

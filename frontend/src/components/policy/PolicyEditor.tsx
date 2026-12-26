@@ -8,11 +8,12 @@ import {
   type PolicyValidation,
   type PolicyView,
 } from '../../services/privacyGuardApi';
+import { abbreviateHash, callerLabel } from '../../shared/identifiers';
 import { Button } from '../ui/Button';
 import { InlineNotice } from '../ui/InlineNotice';
 import { SectionHeader } from '../ui/SectionHeader';
 import { Surface } from '../ui/Surface';
-import { diffPolicies, draftProblems, emptyDraftAction, fromDraft, toDraft, type DraftAction, type PolicyDraft } from './policyDraft';
+import { diffPolicies, draftProblems, emptyDraftAction, fromDraft, suggestNextVersion, toDraft, type DraftAction, type PolicyDraft } from './policyDraft';
 
 interface Props {
   /** POLICY_ADMIN may publish and roll back; other roles that reach this tab (AUDITOR) only read. */
@@ -20,17 +21,19 @@ interface Props {
   onSessionExpired: () => void;
 }
 
+/**
+ * Versions can be published only when the server keeps the policy in a policy directory (`managed`). Without one the
+ * policy is a single file read at startup: this screen shows it and changes nothing.
+ */
 function readOnlyReason(view: PolicyView, canEdit: boolean): string | null {
-  if (!view.administrationConfigured) {
-    return 'Policy administration is not configured. Set GUARD_RUNTIME_POLICY_ADMIN_TOKEN for a guard-runtime caller granted manage-policy to see and change the policy here.';
-  }
-  if (!view.managed) return 'guard-runtime keeps this policy as a read-only file. Set GUARD_RUNTIME_POLICY_DIR on guard-runtime to publish versions from here.';
+  if (!view.managed) return 'This server keeps the policy as a single file, so this tab is read-only: there are no versions to publish or roll back. Set GUARD_RUNTIME_POLICY_DIR on the server to manage versions from here.';
   if (!canEdit) return 'Your role can read the policy. Publishing and rollback need the POLICY_ADMIN role.';
   return null;
 }
 
-function shortHash(hash?: string | null): string {
-  return hash ? `${hash.slice(0, 12)}…` : 'not available';
+function PolicyHash({ hash }: { hash?: string | null }) {
+  const short = abbreviateHash(hash);
+  return short ? <code title={hash ?? undefined}>{short}</code> : <>not available</>;
 }
 
 function formatTime(timestamp: string): string {
@@ -39,6 +42,9 @@ function formatTime(timestamp: string): string {
 }
 
 const OPERATION_LABEL: Record<PolicyHistoryEntry['operation'], string> = { seed: 'Seeded from file', publish: 'Published', rollback: 'Rolled back' };
+
+/** A change waiting for the operator's explicit confirmation. Both kinds replace the policy every new decision uses. */
+type PendingChange = { kind: 'publish' } | { kind: 'rollback'; version: string };
 
 export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
   const [view, setView] = useState<PolicyView | null>(null);
@@ -49,23 +55,34 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
 
   const handleError = useCallback((cause: unknown, fallback: string) => {
     if (cause instanceof PrivacyGuardApiError && cause.status === 401) { onSessionExpired(); return; }
     setError(cause instanceof Error ? cause.message : fallback);
   }, [onSessionExpired]);
 
-  const load = useCallback(async () => {
+  /** Reads the active policy. With keepDraft the operator's unpublished rules stay; only the server state is replaced. */
+  const load = useCallback(async ({ keepDraft = false }: { keepDraft?: boolean } = {}): Promise<boolean> => {
     setLoading(true);
     setError(null);
     try {
       const current = await privacyGuardApi.policy();
+      const active = current.document;
       setView(current);
-      setDraft(current.document ? toDraft(current.document) : null);
+      setDraft((previous) => {
+        if (!active) return null;
+        if (!keepDraft || !previous) return toDraft(active);
+        // The version name must differ from the active one, which may have moved while the draft was open.
+        return previous.version.trim() === active.version ? { ...previous, version: suggestNextVersion(active.version) } : previous;
+      });
       setValidation(null);
-      setHistory(current.administrationConfigured && current.managed ? await privacyGuardApi.policyHistory() : []);
+      setPendingChange(null);
+      setHistory(current.managed ? await privacyGuardApi.policyHistory() : []);
+      return true;
     } catch (cause) {
       handleError(cause, 'The policy could not be loaded.');
+      return false;
     } finally {
       setLoading(false);
     }
@@ -73,12 +90,12 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
 
   useEffect(() => { void load(); }, [load]);
 
-  const editable = Boolean(view && canEdit && view.administrationConfigured && view.managed && view.document);
+  const editable = Boolean(view && canEdit && view.managed && view.document);
   const candidate = useMemo<PolicyDocument | null>(() => (draft ? fromDraft(draft) : null), [draft]);
   const changes = useMemo(() => (view?.document && candidate ? diffPolicies(view.document, candidate) : []), [view, candidate]);
   const problems = draft ? draftProblems(draft) : [];
 
-  const updateDraft = (next: PolicyDraft) => { setDraft(next); setValidation(null); setNotice(null); };
+  const updateDraft = (next: PolicyDraft) => { setDraft(next); setValidation(null); setNotice(null); setPendingChange(null); };
   const updateAction = (key: string, patch: Partial<DraftAction>) => {
     if (!draft) return;
     updateDraft({ ...draft, actions: draft.actions.map((action) => (action.key === key ? { ...action, ...patch } : action)) });
@@ -97,16 +114,31 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
     }
   };
 
+  /**
+   * 409 means the active policy is no longer the one this screen compared against. Read it again so the next attempt
+   * carries the current hash, and keep the draft: the operator reviews it against the new active version.
+   */
+  const recoverFromConflict = async (cause: unknown, fallback: string): Promise<boolean> => {
+    if (!(cause instanceof PrivacyGuardApiError) || cause.status !== 409) return false;
+    const reason = cause.message || fallback;
+    const reloaded = await load({ keepDraft: true });
+    setError(reloaded
+      ? `${reason} The active policy was read again and your draft was kept: review the changes against the active version before trying again.`
+      : `${reason} The active policy could not be read again; use Reload before trying again.`);
+    return true;
+  };
+
   const publish = async () => {
     if (!candidate || !view) return;
     setBusy(true);
     setError(null);
+    setPendingChange(null);
     try {
       const change = await privacyGuardApi.publishPolicy(candidate, view.hash ?? null);
       await load();
       setNotice(change.changed ? `Version ${change.version} is now the active policy.` : `Version ${change.version} was already active; nothing changed.`);
     } catch (cause) {
-      handleError(cause, 'The policy could not be published.');
+      if (!(await recoverFromConflict(cause, 'The policy changed while you were editing.'))) handleError(cause, 'The policy could not be published.');
     } finally {
       setBusy(false);
     }
@@ -116,15 +148,23 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
     if (!view) return;
     setBusy(true);
     setError(null);
+    setPendingChange(null);
     try {
       const change = await privacyGuardApi.rollbackPolicy(version, view.hash ?? null);
-      await load();
+      // An unpublished draft survives a rollback; it is then compared against the version that became active.
+      await load({ keepDraft: changes.length > 0 });
       setNotice(`Version ${change.version} is active again.`);
     } catch (cause) {
-      handleError(cause, 'The policy could not be rolled back.');
+      if (!(await recoverFromConflict(cause, 'The policy changed before the rollback.'))) handleError(cause, 'The policy could not be rolled back.');
     } finally {
       setBusy(false);
     }
+  };
+
+  const reload = async () => {
+    const keepDraft = changes.length > 0;
+    setNotice(null);
+    if (await load({ keepDraft }) && keepDraft) setNotice('Active policy read again. Your unpublished draft was kept; use Discard changes to drop it.');
   };
 
   if (loading && !view) return <Surface aria-busy="true"><p className="card-copy">Loading policy…</p></Surface>;
@@ -138,7 +178,6 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
   }
 
   const reason = readOnlyReason(view, canEdit);
-  const rollbackTargets = new Set(history.map((entry) => entry.version));
   const seen = new Set<string>();
 
   return (
@@ -148,23 +187,24 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
 
       <Surface aria-labelledby="policy-current-title">
         <SectionHeader
-          eyebrow="Enforced by guard-runtime"
+          eyebrow="Enforced by Guard runtime"
           title="Active policy"
           titleId="policy-current-title"
           icon={<ShieldCheck aria-hidden="true" />}
-          trailing={<Button className="audit-refresh" onClick={() => void load()} disabled={busy || loading}><RefreshCw aria-hidden="true" />Reload</Button>}
+          trailing={<Button className="audit-refresh" onClick={() => void reload()} disabled={busy || loading}><RefreshCw aria-hidden="true" />Reload</Button>}
         />
         <dl className="policy-identity">
           <div><dt>Version</dt><dd><code>{view.version ?? 'none'}</code></dd></div>
-          <div><dt>Hash</dt><dd><code title={view.hash ?? undefined}>{shortHash(view.hash)}</code></dd></div>
+          <div><dt>Hash</dt><dd><PolicyHash hash={view.hash} /></dd></div>
           <div><dt>State</dt><dd>{view.state}</dd></div>
         </dl>
         <p className="card-copy">
-          Every decision records this version and hash, and an approval is bound to them: after a new version is published, remediations approved under
-          the previous one must be evaluated and approved again. Secret fields, unknown private references and malformed hosts are refused by guard-runtime
+          Every decision records this version and hash, and an approval is bound to them: after a new version is published, a remediation approved
+          under the previous one no longer runs and has to be proposed and approved again as a new action. Secret fields, unknown private references and malformed hosts are refused by Guard runtime
           whatever the document says.
         </p>
-        {view.state === 'INVALID' && view.reason && <InlineNotice>guard-runtime reports the stored policy as invalid: {view.reason}</InlineNotice>}
+        {view.state === 'INVALID' && view.reason && <InlineNotice>Guard runtime reports the stored policy as invalid: {view.reason}</InlineNotice>}
+        {!view.document && view.state !== 'INVALID' && <InlineNotice>Guard runtime has no readable policy. Every evaluation is denied until one is available.</InlineNotice>}
         {reason && <InlineNotice>{reason}</InlineNotice>}
       </Surface>
 
@@ -205,7 +245,7 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
           </div>
           {editable && (
             <>
-              <p className="card-copy">Separate list values with commas or new lines. guard-runtime lowercases and sorts them.</p>
+              <p className="card-copy policy-list-hint">Separate list values with commas or new lines. Guard runtime lowercases and sorts them.</p>
               <div className="agent-prompt-actions">
                 <Button onClick={() => updateDraft({ ...draft, actions: [...draft.actions, emptyDraftAction()] })} disabled={busy}><Plus aria-hidden="true" />Add action</Button>
                 <Button variant="ghost" onClick={() => view.document && updateDraft(toDraft(view.document))} disabled={busy}>Discard changes</Button>
@@ -225,37 +265,56 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
                 )}
                 {problems.map((problem) => <InlineNotice key={problem}>{problem}</InlineNotice>)}
                 {validation && (validation.valid
-                  ? <div className="feedback feedback-success" role="status">guard-runtime accepts version {validation.version} (hash {shortHash(validation.hash)}).</div>
-                  : <div className="feedback feedback-error" role="alert">guard-runtime rejects this policy: {validation.reason}</div>)}
+                  ? <div className="feedback feedback-success" role="status">Guard runtime accepts version {validation.version} (hash <PolicyHash hash={validation.hash} />).</div>
+                  : <div className="feedback feedback-error" role="alert">Guard runtime rejects this policy: {validation.reason}</div>)}
               </div>
               <div className="agent-prompt-actions">
                 <Button onClick={() => void validate()} disabled={busy || problems.length > 0}><ShieldCheck aria-hidden="true" />Validate</Button>
-                <Button variant="primary" onClick={() => void publish()} disabled={busy || problems.length > 0 || changes.length === 0}><Upload aria-hidden="true" />Publish version {draft.version.trim()}</Button>
+                <Button variant="primary" onClick={() => setPendingChange({ kind: 'publish' })} disabled={busy || problems.length > 0 || changes.length === 0 || pendingChange?.kind === 'publish'}><Upload aria-hidden="true" />Publish version {draft.version.trim()}</Button>
               </div>
+              {pendingChange?.kind === 'publish' && (
+                <div className="policy-confirm" role="group" aria-labelledby="policy-confirm-publish-title">
+                  <p id="policy-confirm-publish-title"><strong>Make version {draft.version.trim()} the active policy?</strong> It applies to every new decision at once, and a remediation approved under version {view.version} no longer runs: it has to be proposed and approved again as a new action.</p>
+                  <div className="agent-prompt-actions">
+                    <Button variant="primary" autoFocus onClick={() => void publish()} disabled={busy}><Upload aria-hidden="true" />Confirm publish</Button>
+                    <Button variant="ghost" onClick={() => setPendingChange(null)} disabled={busy}>Cancel</Button>
+                  </div>
+                </div>
+              )}
             </>
           )}
         </Surface>
       )}
 
-      {view.administrationConfigured && view.managed && (
+      {view.managed && (
         <Surface aria-labelledby="policy-history-title">
-          <SectionHeader eyebrow="Hash-chained in guard-runtime" title="Version history" titleId="policy-history-title" icon={<FileClock aria-hidden="true" />} />
+          <SectionHeader eyebrow="Hash-chained by Guard runtime" title="Version history" titleId="policy-history-title" icon={<FileClock aria-hidden="true" />} />
           {history.length === 0 ? <p className="card-copy">No versions recorded yet.</p> : (
             <ol className="policy-history">
               {history.map((entry) => {
                 const firstForVersion = !seen.has(entry.version);
                 seen.add(entry.version);
-                const canRollBack = editable && firstForVersion && entry.version !== view.version && rollbackTargets.has(entry.version);
+                const canRollBack = editable && firstForVersion && entry.version !== view.version;
+                const confirmingRollBack = pendingChange?.kind === 'rollback' && pendingChange.version === entry.version;
                 return (
                   <li key={entry.sequence}>
                     <div>
                       <strong>{OPERATION_LABEL[entry.operation] ?? entry.operation} <code>{entry.version}</code></strong>
-                      <span>{formatTime(entry.timestamp)} · {entry.requestedBy ? `requested by ${entry.requestedBy}` : 'no requester recorded'} · caller {entry.caller}</span>
+                      <span><time dateTime={entry.timestamp}>{formatTime(entry.timestamp)}</time> · {entry.requestedBy ? `requested by ${entry.requestedBy}` : 'no requester recorded'} · via {callerLabel(entry.caller)}</span>
                     </div>
-                    {canRollBack && (
-                      <Button onClick={() => void rollback(entry.version)} disabled={busy} aria-label={`Roll back to version ${entry.version}`}>
+                    {canRollBack && !confirmingRollBack && (
+                      <Button onClick={() => setPendingChange({ kind: 'rollback', version: entry.version })} disabled={busy} aria-label={`Roll back to version ${entry.version}`}>
                         <RotateCcw aria-hidden="true" />Roll back
                       </Button>
+                    )}
+                    {canRollBack && confirmingRollBack && (
+                      <div className="policy-confirm" role="group" aria-label={`Confirm roll back to version ${entry.version}`}>
+                        <p><strong>Make version {entry.version} active again?</strong> Approvals given under version {view.version} must be repeated.</p>
+                        <div className="agent-prompt-actions">
+                          <Button variant="primary" autoFocus onClick={() => void rollback(entry.version)} disabled={busy}><RotateCcw aria-hidden="true" />Confirm roll back</Button>
+                          <Button variant="ghost" onClick={() => setPendingChange(null)} disabled={busy}>Cancel</Button>
+                        </div>
+                      </div>
                     )}
                   </li>
                 );

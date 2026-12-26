@@ -55,7 +55,7 @@ function renderQueue(overrides: Partial<ComponentProps<typeof IncidentWorkspaceQ
     detailLoading: false,
     detailError: null,
     onSelect: vi.fn(),
-    onRetry: vi.fn(),
+    onRefresh: vi.fn(),
     onRetrySelected: vi.fn(),
     ...overrides,
   };
@@ -124,9 +124,31 @@ describe('IncidentWorkspaceQueue', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('refreshes on demand and says when the list on screen was produced', () => {
+    const props = renderQueue();
+
+    expect(screen.getByText(/^Updated/).querySelector('time')).toHaveAttribute('dateTime', workspace.generatedAt);
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(props.onRefresh).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the list on screen during a refresh and does not start a second one', () => {
+    renderQueue({ loading: true });
+
+    expect(screen.getByRole('button', { name: 'Refreshing…' })).toBeDisabled();
+    expect(screen.getByText('Credential compromise')).toBeInTheDocument();
+    expect(screen.queryByText('Loading active incidents…')).not.toBeInTheDocument();
+  });
+
+  it('shows a loading state, not an empty queue, before the first answer', () => {
+    renderQueue({ workspace: null, selectedIncidentId: null, loading: true });
+    expect(screen.getByRole('status')).toHaveTextContent('Loading active incidents…');
+    expect(screen.queryByText('No active incidents.')).not.toBeInTheDocument();
+  });
+
   it('keeps list failure and selected-detail failure recoverable', () => {
     const listRetry = vi.fn();
-    const { unmount } = render(<IncidentWorkspaceQueue workspace={null} selectedIncidentId={null} loading={false} error="Service unavailable" detailLoading={false} detailError={null} onSelect={vi.fn()} onRetry={listRetry} onRetrySelected={vi.fn()} />);
+    const { unmount } = render(<IncidentWorkspaceQueue workspace={null} selectedIncidentId={null} loading={false} error="Service unavailable" detailLoading={false} detailError={null} onSelect={vi.fn()} onRefresh={listRetry} onRetrySelected={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /^Retry$/i }));
     expect(listRetry).toHaveBeenCalledOnce();
     unmount();

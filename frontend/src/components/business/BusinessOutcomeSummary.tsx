@@ -1,5 +1,7 @@
 import { BriefcaseBusiness, CheckCircle2, CircleAlert, Clock3, ShieldCheck } from 'lucide-react';
 import type { ActionProposal, AgentAnalysis, Incident, PolicyDecision, RemediationExecution } from '../../services/privacyGuardApi';
+import { refusalExplanation } from '../remediation/failureCodes';
+import { isExecutableDecision, isHumanAuthorized } from '../remediation/remediationRules';
 import type { EnterpriseScenarioDefinition } from '../scenarios/scenarioDefinitions';
 import { SectionHeader } from '../ui/SectionHeader';
 import { Surface } from '../ui/Surface';
@@ -15,12 +17,8 @@ interface Props {
 
 const NOT_OBSERVED = 'Not yet observed';
 const NOT_VERIFIED = 'Not verified yet';
-const REQUIRED_FIELDS: Record<string, string[]> = {
-  'revoke-credential': ['incident_id', 'credential_id', 'reason'],
-  'notify-security': ['incident_id', 'severity', 'summary'],
-};
 
-function elapsedMs(start?: string | null, end?: string | null): number | null {
+export function elapsedMs(start?: string | null, end?: string | null): number | null {
   if (!start || !end) return null;
   const startMs = Date.parse(start);
   const endMs = Date.parse(end);
@@ -41,37 +39,17 @@ function list(values: string[]): string {
   return values.length > 0 ? values.join(', ') : 'None observed';
 }
 
-function isAuthorized(action: ActionProposal | null): boolean {
-  return action?.status === 'REMEDIATION_AUTHORIZED' || action?.status === 'REMEDIATED';
-}
-
-function isProtectedAction(action: ActionProposal | null): boolean {
-  return action?.action === 'revoke-credential' || action?.action === 'notify-security';
-}
-
-function executableProtectedDecision(action: ActionProposal | null, decision: PolicyDecision | null): boolean {
-  if (!action || !decision || !isProtectedAction(action) || decision.decision === 'DENY') return false;
-  const required = REQUIRED_FIELDS[action.action] ?? [];
-  if (required.length === 0 || !required.every((field) => decision.allowedFields.includes(field) && field in (action.normalPayload ?? {}))) return false;
-  if (action.action === 'notify-security') {
-    return action.privateRefs.length === 1
-      && action.privateRefs[0] === 'verified_email'
-      && decision.allowedPrivateRefs.includes('verified_email');
-  }
-  return action.privateRefs.length === 0;
-}
-
 function humanAuthorization(action: ActionProposal | null, decision: PolicyDecision | null): string {
   if (!action) return NOT_OBSERVED;
-  if (isAuthorized(action)) return 'AUTHORIZED';
-  if (executableProtectedDecision(action, decision)) return 'REQUIRED';
+  if (isHumanAuthorized(action)) return 'AUTHORIZED';
+  if (isExecutableDecision(action, decision)) return 'REQUIRED';
   return 'NOT APPLICABLE';
 }
 
 function approvedDestination(action: ActionProposal | null, decision: PolicyDecision | null): string {
   if (!action) return NOT_OBSERVED;
-  if (isAuthorized(action)) return action.host ?? 'MISSING — BLOCKED';
-  if (executableProtectedDecision(action, decision)) return action.host ? 'Not authorized yet' : 'MISSING — BLOCKED';
+  if (isHumanAuthorized(action)) return action.host ?? 'MISSING — BLOCKED';
+  if (isExecutableDecision(action, decision)) return action.host ? 'Not authorized yet' : 'MISSING — BLOCKED';
   return 'NOT APPLICABLE';
 }
 
@@ -116,10 +94,10 @@ function currentResult(
   }
   if (execution?.state === 'PENDING_VERIFICATION') return 'External action accepted. Completion is not yet verified.';
   if (execution?.state === 'UNVERIFIED') return 'The external outcome remains unverified. No successful remediation is claimed.';
-  if (execution?.state === 'FAILED') return 'Execution failed without a verified external outcome.';
+  if (execution?.state === 'FAILED') return refusalExplanation(execution.failureCode);
   if (execution?.state === 'EXECUTING') return 'Protected execution is in progress. No final outcome is claimed yet.';
-  if (isAuthorized(responseAction)) return 'Authorized. Protected execution has not started.';
-  if (executableProtectedDecision(responseAction, responseDecision)) {
+  if (isHumanAuthorized(responseAction)) return 'Authorized. Protected execution has not started.';
+  if (isExecutableDecision(responseAction, responseDecision)) {
     return responseDecision?.decision === 'REDACT'
       ? 'Guard runtime minimized the request to an executable minimum. Human authorization is still required.'
       : 'Policy allows the action. Human authorization is still required.';
@@ -182,7 +160,9 @@ export function BusinessOutcomeSummary({ scenario, incident, selectedAction, dec
           <div><dt>Success definition</dt><dd>{scenario.successDefinition}</dd></div>
         </dl>
       ) : (
-        <p className="business-outcome-note">This persisted incident was resumed from the operational workspace. Demo scenario metadata is intentionally not inferred; the runtime facts below belong to the selected incident.</p>
+        <p className="business-outcome-note">{incident
+          ? 'No demo scenario is tied to this incident: it was resumed from the operational workspace or created from an edited prompt. Demo scenario metadata is intentionally not inferred; the runtime facts below belong to the selected incident.'
+          : 'The prompt was edited, so no demo scenario is tied to it. Demo scenario metadata is intentionally not inferred.'}</p>
       )}
 
       <div className="business-outcome-sections">
