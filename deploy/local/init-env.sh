@@ -23,7 +23,7 @@ MCP_TOKEN=$(secret)
 GUARD_RUNTIME_TENANT_ID=local
 GUARD_RUNTIME_VERIFIED_EMAIL=soc@example.test
 DASHBOARD_PORT=8088
-# Optional AI provider for "Ask agent": any OpenAI-compatible chat-completions endpoint (OpenAI, Azure OpenAI,
+# Optional AI provider for "Analyze with agent": any OpenAI-compatible chat-completions endpoint (OpenAI, Azure OpenAI,
 # Claude's compatibility layer, or a local Ollama/vLLM server; set AI_ALLOW_INSECURE_HTTP=true for plain-HTTP internal hosts).
 AI_PROVIDER=disabled
 AI_API_URL=https://api.openai.com/v1/chat/completions

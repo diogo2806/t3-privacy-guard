@@ -25,8 +25,8 @@ There is no service-to-service credential to manage: the frontend holds no secre
 backend's process: the security API key and the verified email live in the same environment as the rest of the
 configuration, so restrict who can read the backend container's environment and its `/data` volume.
 
-Run one backend instance. The guard runtime's replay store, activity log and policy versions are local files guarded by an
-in-process lock.
+Run one backend instance. The guard runtime's replay store, activity log and policy versions are local files guarded
+by an in-process lock.
 
 Configuration is checked at startup: the app does not start with a security API URL that is not plain HTTPS, a
 verified email that is not one address, an out-of-range egress timeout or a `replace-with-` placeholder. If the
@@ -77,6 +77,7 @@ share a value.
 | `AUDIT_INTEGRITY_KEY` | New key id; keep `oldId=oldKey` in `AUDIT_INTEGRITY_PREVIOUS_KEYS` while old events are retained |
 | `MCP_TOKEN`, `METRICS_TOKEN` | Change and restart; update the agent or scraper |
 | `OIDC_CLIENT_SECRET` | Rotate in the identity provider, then here |
+| Intake tokens | Change `INCIDENT_INTAKE_INTEGRATIONS_JSON` and restart, or edit the credentials file (re-read on every request) |
 
 The key that signs the one-time remediation capability is generated in memory at every start; there is nothing to
 store or rotate.
@@ -135,14 +136,15 @@ Every `UNVERIFIED` remediation needs a person: it is never retried automatically
 
 ## 7. Retention
 
-`INCIDENT_RETENTION_DAYS` (1-3650, default 7) applies to incidents and their audit trail, which are deleted together.
-Choose the shortest period your obligations allow; export what you must keep longer before it expires.
+`INCIDENT_RETENTION_DAYS` (1-3650, default 7) applies to incidents, their audit trail and the simulator's records
+of their remediations, which are deleted together. The guard runtime's activity log is not purged. Choose the shortest
+period your obligations allow; export what you must keep longer before it expires.
 
 ## 8. Upgrades
 
 Each release is the two images built from one commit; deploy the backend first. Database migrations run when the
-backend starts. To roll back, redeploy the previous images. A database migration is never undone automatically, so restore the backup taken before the
-upgrade if a release with a migration has to be rolled back.
+backend starts. To roll back, redeploy the previous images. A database migration is never undone automatically, so
+restore the backup taken before the upgrade if a release with a migration has to be rolled back.
 
 ### Moving from the two-service layout
 
@@ -163,12 +165,13 @@ is its own service. To move an existing deployment:
 
 ### Java runtime and CVE-2026-114938
 
-The image runs on `eclipse-temurin:21.0.13.1_2-jre`, the Temurin build of the 21.0.13.1 release that fixes
+The backend image runs on `eclipse-temurin:21.0.13.1_2-jre`, the Temurin build of the 21.0.13.1 release that fixes
 CVE-2026-114938 (heap overflow in HotSpot's AVX-512 Base64 intrinsic). The `ENTRYPOINT` still passes
 `-XX:-UseBASE64Intrinsics` as defence in depth; it disables only the accelerated Base64 intrinsic and may reduce
 Base64 throughput.
 
-A Dockerfile tag does not establish what a host is running. After deploying, record for the running container:
+A Dockerfile tag does not establish what a host is running. After deploying, record for the running
+backend container (the frontend has no JVM):
 
 ```sh
 docker inspect --format 'image={{.Config.Image}} image_id={{.Image}} entrypoint={{json .Config.Entrypoint}}' <container>

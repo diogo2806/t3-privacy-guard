@@ -7,7 +7,7 @@ implement. The app ships a simulator with the same interface at `/api/security/r
 it records the expected state and changes nothing outside the app, so it is not a model for the "answer from the real
 state" rule below.
 
-Configure it in the app:
+Configure it in the backend:
 
 ```env
 SECURITY_API_URL=https://security.example.com/remediation/execute
@@ -53,7 +53,8 @@ Content-Type: application/json
   `[A-Za-z0-9][A-Za-z0-9._:-]{0,127}`. The other keys are the **trusted values the policy allowed**, after
   minimization: a field the policy redacted is not sent at all, and a policy that allows more fields sends more keys,
   so accept keys beyond the ones listed under [Actions](#actions).
-- The trusted values come from the stored incident and the approved resource, never from free text the model wrote:
+- The trusted values come from the stored incident and the approved resource, never from payload
+  values the model wrote:
 
   | Key | Value |
   |---|---|
@@ -64,6 +65,9 @@ Content-Type: application/json
   | `reason` | Incident title |
   | `credential_id` | The part after `credential:` in the resource of a `revoke-credential` action |
   | `account_id` | The part after `account:` in the resource |
+
+  An incident created by "Analyze with agent" carries a fixed generic title, summary and `critical` severity, not the
+  prompt. Do not depend on `reason` or `summary` to identify the case; use `incident_id` and `resource`.
 
 - `Idempotency-Key` equals `request_id` (when a request id is not printable ASCII of at most 128 characters, the
   header carries `sha256-<hex of the request id>` instead). Treat a repeated key as the same operation and return the
@@ -122,6 +126,6 @@ Respond `2xx`:
 
 1. Create the two endpoints with the bearer check, the idempotency rule and the responses above.
 2. Make verification read the target system (is the credential really revoked? was the message delivered?).
-3. Put the endpoint URLs and key in the app's environment, and the hostname in the policy (dashboard **Policy** tab).
+3. Put the endpoint URLs and key in the backend's environment, and the hostname in the policy (dashboard **Policy** tab).
 4. Run one revocation and one notification from the dashboard; the remediation panel must reach `COMPLETED`, and the
    status bar must show the integration as ready.

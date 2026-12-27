@@ -18,7 +18,7 @@ Privacy Guard breaks that coupling:
 
 ## Architecture
 
-Two containers and nothing else: a **frontend** (the dashboard) and a **backend** (the API, with the guard runtime inside it).
+Two containers: a **frontend** (the dashboard) and a **backend** (the API, with the guard runtime inside it). Production adds a PostgreSQL database; evaluation uses an H2 file in the backend's volume.
 
 ```text
         browser (dashboard)              external agents (MCP)
@@ -168,7 +168,7 @@ Without Docker, the end-to-end check builds everything, starts the backend and d
 scripts/selfhosted-e2e.sh
 ```
 
-For dashboard development, run the backend on port 8080 and the Vite dev server, which forwards `/api` to it (`VITE_BACKEND_URL` overrides the target):
+For dashboard development, run the backend on port 8080 and the Vite dev server, which forwards `/api` and the sign-in paths to it (`VITE_BACKEND_URL` overrides the target):
 
 ```bash
 npm --prefix frontend run dev
@@ -192,6 +192,9 @@ the [EasyPanel guide](deploy/easypanel/README.md) walks through one concrete dep
 | `/api/integrations/incidents` | intake token | Machine-to-machine incident intake (off by default) |
 | `/api/security/remediation/{execute,verify}` | `SECURITY_API_KEY` | Built-in security API simulator used by the local stack |
 | `/mcp` | `MCP_TOKEN` | MCP endpoint for external agents |
+| `/actuator/health` | open | Backend health |
+| `/actuator/prometheus` | `METRICS_TOKEN` | Metrics |
+| `/healthz` | open | Health of the frontend container alone |
 
 ## Repository
 
@@ -232,4 +235,4 @@ docker build -t privacy-guard-frontend frontend
 
 ## History
 
-The project started as a competition entry running its policy as a Rust/WASM contract on Terminal 3 (git tags `competition-final` and `dual-runtime`), then ran the policy engine as a separate Java service. Some wire and storage field names (`agent_did`, `executor_did`, `contract_id`) were kept from those versions so existing activity logs and audit chains stay readable.
+The project started as a competition entry running its policy as a Rust/WASM contract on Terminal 3 (git tags `competition-final` and `dual-runtime`), then ran the policy engine as a separate Java service, which is now a module of the backend. Some wire and storage field names (`agent_did`, `executor_did`, `contract_id`) were kept from those versions so existing activity logs and audit chains stay readable.
