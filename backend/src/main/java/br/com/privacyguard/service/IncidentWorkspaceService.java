@@ -122,6 +122,17 @@ public class IncidentWorkspaceService {
         }
 
         if (action.getStatus() == ProposalStatus.REMEDIATION_AUTHORIZED) {
+            if (decision == null || !PROTECTED_EXECUTION_ACTIONS.contains(action.getAction())
+                || !canRequestHumanAuthorization(action, decision)) {
+                return state("STATE_UNAVAILABLE", "Review incident state", true);
+            }
+            if (action.getRemediationAuthorizedBy() == null && action.getRemediationAuthorizedAt() == null) {
+                return state("HUMAN_APPROVAL_REQUIRED", "Re-authorize remediation", true);
+            }
+            if (action.getRemediationAuthorizedBy() == null || action.getRemediationAuthorizedBy().isBlank()
+                || action.getRemediationAuthorizedAt() == null) {
+                return state("STATE_UNAVAILABLE", "Authorization record incomplete. Review the action.", true);
+            }
             return state("AUTHORIZED_EXECUTION_PENDING", "Execute protected remediation", true);
         }
         if (action.getStatus() == ProposalStatus.REMEDIATED) {

@@ -47,6 +47,8 @@ function readinessState(status: SystemStatus | null, loading: boolean): { classN
 const HUMAN_STATE_LABEL: Record<HumanAuthorizationState, string> = {
   WAITING: 'NOT NEEDED YET',
   AUTHORIZED: 'AUTHORIZED',
+  REAUTHORIZE: 'REAUTHORIZATION REQUIRED',
+  INCOMPLETE: 'REVIEW REQUIRED',
   REQUIRED: 'REQUIRED',
   NOT_APPLICABLE: 'NOT APPLICABLE',
   NOT_EXECUTABLE: 'NOT AVAILABLE',
@@ -64,6 +66,8 @@ function notExecutableDetail(action: ActionProposal | null, decision: PolicyDeci
 }
 
 function humanDetail(state: HumanAuthorizationState, action: ActionProposal | null, decision: PolicyDecision | null): string {
+  if (state === 'REAUTHORIZE') return 'An approver must re-authorize this legacy proposal.';
+  if (state === 'INCOMPLETE') return 'Authorization record incomplete. Review the action.';
   if (state === 'AUTHORIZED') return 'Authorization is recorded and bound to the current Protected Executor identity.';
   if (state === 'REQUIRED') return humanAuthorizationReason(decision);
   if (state === 'NOT_APPLICABLE') return 'A denied proposal cannot be authorized.';
@@ -163,6 +167,7 @@ function resultMessage(decision: PolicyDecision | null, selectedAction: ActionPr
   if (!decision) return selectedAction?.status === 'PENDING' ? 'The proposal is waiting for Guard runtime policy evaluation.' : 'A proposal exists, but Guard runtime policy has not produced a decision yet.';
   if (decision.decision === 'DENY') return 'Proposal blocked before protected egress. No execution is claimed.';
   const human = humanAuthorizationState(selectedAction, decision);
+  if (!execution && (human === 'REAUTHORIZE' || human === 'INCOMPLETE')) return humanDetail(human, selectedAction, decision);
   if (human === 'NOT_EXECUTABLE') {
     const reason = executionBlock(selectedAction, decision);
     if (reason) return reason;

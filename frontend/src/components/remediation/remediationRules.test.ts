@@ -85,9 +85,12 @@ describe('remediationRules', () => {
 
   it('reads authorization from the recorded status of the action, not from the policy decision', () => {
     expect(isHumanAuthorized(REVOKE)).toBe(false);
-    expect(isHumanAuthorized({ ...REVOKE, status: 'REMEDIATION_AUTHORIZED' })).toBe(true);
-    expect(isHumanAuthorized({ ...REVOKE, status: 'REMEDIATED' })).toBe(true);
-    expect(humanAuthorizationState({ ...REVOKE, status: 'REMEDIATION_AUTHORIZED' }, decision('ALLOW'))).toBe('AUTHORIZED');
+    expect(isHumanAuthorized({ ...REVOKE, status: 'REMEDIATION_AUTHORIZED' })).toBe(false);
+    expect(isHumanAuthorized({ ...REVOKE, status: 'REMEDIATED' })).toBe(false);
+    expect(humanAuthorizationState({ ...REVOKE, status: 'REMEDIATION_AUTHORIZED' }, decision('ALLOW'))).toBe('REAUTHORIZE');
+    const partial = { ...REVOKE, status: 'REMEDIATION_AUTHORIZED' as const, remediationAuthorizedBy: 'ops' };
+    expect(humanAuthorizationState(partial, decision('ALLOW'))).toBe('INCOMPLETE');
+    expect(isHumanAuthorized({ ...partial, remediationAuthorizedAt: '2026-10-01T12:01:00Z' })).toBe(true);
   });
 
   it('waits while there is no proposal or no decision', () => {

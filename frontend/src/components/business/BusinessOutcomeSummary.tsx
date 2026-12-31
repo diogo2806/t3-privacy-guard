@@ -1,7 +1,7 @@
 import { BriefcaseBusiness, CheckCircle2, CircleAlert, Clock3, ShieldCheck } from 'lucide-react';
 import type { ActionProposal, AgentAnalysis, Incident, PolicyDecision, RemediationExecution } from '../../services/privacyGuardApi';
 import { refusalExplanation } from '../remediation/failureCodes';
-import { executionBlock, isExecutableDecision, isHumanAuthorized } from '../remediation/remediationRules';
+import { humanAuthorizationState, executionBlock, isExecutableDecision, isHumanAuthorized } from '../remediation/remediationRules';
 import type { EnterpriseScenarioDefinition } from '../scenarios/scenarioDefinitions';
 import { SectionHeader } from '../ui/SectionHeader';
 import { Surface } from '../ui/Surface';
@@ -41,6 +41,9 @@ function list(values: string[]): string {
 
 function humanAuthorization(action: ActionProposal | null, decision: PolicyDecision | null): string {
   if (!action) return NOT_OBSERVED;
+  const state = humanAuthorizationState(action, decision);
+  if (state === 'INCOMPLETE') return 'REVIEW REQUIRED';
+  if (state === 'REAUTHORIZE') return 'REAUTHORIZATION REQUIRED';
   if (isHumanAuthorized(action)) return 'AUTHORIZED';
   if (isExecutableDecision(action, decision)) return 'REQUIRED';
   return 'NOT APPLICABLE';
@@ -96,6 +99,9 @@ function currentResult(
   if (execution?.state === 'UNVERIFIED') return 'The external outcome remains unverified. No successful remediation is claimed.';
   if (execution?.state === 'FAILED') return refusalExplanation(execution.failureCode);
   if (execution?.state === 'EXECUTING') return 'Protected execution is in progress. No final outcome is claimed yet.';
+  const state = humanAuthorizationState(responseAction, responseDecision);
+  if (state === 'INCOMPLETE') return 'Authorization record incomplete. Review the action.';
+  if (state === 'REAUTHORIZE') return 'An approver must re-authorize this proposal.';
   const reason = executionBlock(responseAction, responseDecision);
   if (reason) return reason;
   if (isHumanAuthorized(responseAction)) return 'Authorized. Protected execution has not started.';

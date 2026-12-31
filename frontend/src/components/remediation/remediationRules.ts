@@ -22,6 +22,8 @@ export type HumanAuthorizationState =
   | 'WAITING'
   /** A human authorization is recorded for this action. */
   | 'AUTHORIZED'
+  | 'REAUTHORIZE'
+  | 'INCOMPLETE'
   /** The policy result is executable and a human must authorize it. */
   | 'REQUIRED'
   /** Policy denied the proposal: there is nothing to authorize. */
@@ -44,7 +46,8 @@ export function hasProtectedExecutor(action: ActionProposal | null): boolean {
 }
 
 export function isHumanAuthorized(action: ActionProposal | null): boolean {
-  return action?.status === 'REMEDIATION_AUTHORIZED' || action?.status === 'REMEDIATED';
+  return Boolean(action && ['REMEDIATION_AUTHORIZED', 'REMEDIATED'].includes(action.status)
+    && action.remediationAuthorizedBy?.trim() && action.remediationAuthorizedAt?.trim());
 }
 
 /** The policy result (ALLOW or REDACT) still carries every field the protected executor needs. */
@@ -89,6 +92,10 @@ export function isExecutableDecision(action: ActionProposal | null, decision: Po
 
 export function humanAuthorizationState(action: ActionProposal | null, decision: PolicyDecision | null): HumanAuthorizationState {
   if (isHumanAuthorized(action)) return 'AUTHORIZED';
+  if (action?.status === 'REMEDIATION_AUTHORIZED' && action.remediationAuthorizedBy == null &&
+      action.remediationAuthorizedAt == null && isExecutableDecision(action, decision)) return 'REAUTHORIZE';
+  if (action && (action.status === 'REMEDIATION_AUTHORIZED' || action.status === 'REMEDIATED'
+    || action.remediationAuthorizedBy != null || action.remediationAuthorizedAt != null)) return 'INCOMPLETE';
   if (!action || !decision) return 'WAITING';
   if (decision.decision === 'DENY') return 'NOT_APPLICABLE';
   return isExecutableDecision(action, decision) ? 'REQUIRED' : 'NOT_EXECUTABLE';
