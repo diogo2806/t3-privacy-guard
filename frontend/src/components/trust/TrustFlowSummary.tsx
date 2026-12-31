@@ -7,7 +7,7 @@ import type {
   SystemStatus,
 } from '../../services/privacyGuardApi';
 import { refusalExplanation } from '../remediation/failureCodes';
-import { hasProtectedExecutor, humanAuthorizationReason, humanAuthorizationState, isExecutableDecision, isHumanAuthorized, type HumanAuthorizationState } from '../remediation/remediationRules';
+import { executionBlock, hasProtectedExecutor, humanAuthorizationReason, humanAuthorizationState, isExecutableDecision, isHumanAuthorized, type HumanAuthorizationState } from '../remediation/remediationRules';
 import { Button } from '../ui/Button';
 
 interface Props {
@@ -53,6 +53,8 @@ const HUMAN_STATE_LABEL: Record<HumanAuthorizationState, string> = {
 };
 
 function notExecutableDetail(action: ActionProposal | null, decision: PolicyDecision | null): string {
+  const reason = executionBlock(action, decision);
+  if (reason) return reason;
   if (!hasProtectedExecutor(action)) {
     return 'Policy did not deny this proposal, but no protected executor exists for this action. There is nothing to authorize or execute.';
   }
@@ -162,6 +164,8 @@ function resultMessage(decision: PolicyDecision | null, selectedAction: ActionPr
   if (decision.decision === 'DENY') return 'Proposal blocked before protected egress. No execution is claimed.';
   const human = humanAuthorizationState(selectedAction, decision);
   if (human === 'NOT_EXECUTABLE') {
+    const reason = executionBlock(selectedAction, decision);
+    if (reason) return reason;
     if (!hasProtectedExecutor(selectedAction)) return 'Policy did not deny the proposal, but this action has no protected executor. Nothing can be authorized or executed for it.';
     return decision.decision === 'REDACT'
       ? 'Data minimization is required before the action may continue.'

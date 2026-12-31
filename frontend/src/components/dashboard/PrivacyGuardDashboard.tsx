@@ -33,7 +33,7 @@ import { DecisionPanel } from '../policy/DecisionPanel';
 import { PolicyEditor } from '../policy/PolicyEditor';
 import { refusalExplanation } from '../remediation/failureCodes';
 import { RemediationPanel } from '../remediation/RemediationPanel';
-import { hasProtectedExecutor, isExecutableDecision } from '../remediation/remediationRules';
+import { executionBlock, hasProtectedExecutor, isExecutableDecision } from '../remediation/remediationRules';
 import { EnterpriseScenarioCatalog } from '../scenarios/EnterpriseScenarioCatalog';
 import { DEFAULT_ENTERPRISE_SCENARIO, ENTERPRISE_SCENARIOS, type EnterpriseScenarioDefinition } from '../scenarios/scenarioDefinitions';
 import { EmptyState } from '../states/EmptyState';
@@ -142,6 +142,8 @@ function analysisNotice(result: AgentAnalysis, addedToOpenIncident: boolean): st
   const subject = addedToOpenIncident ? 'The agent added a new proposal to this incident' : 'The agent produced a proposal';
   const { action, decision } = result;
   if (decision.decision === 'DENY') return `${subject}, and Guard runtime policy blocked it before protected egress. No fallback action was created.`;
+  const reason = executionBlock(action, decision);
+  if (reason) return reason;
   if (isExecutableDecision(action, decision)) {
     return decision.decision === 'REDACT'
       ? `${subject}. Guard runtime minimized ${action.action} to an executable minimum; human authorization is still required before protected execution.`

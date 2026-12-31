@@ -148,6 +148,8 @@ The dashboard withholds execution controls and outcome summaries until a status 
 
 For EXECUTING, Check execution status calls verify-remediation even without an operation ID. The server determines when the claim expires. UNVERIFIED without an operation ID needs operator review.
 
+Eligibility in the queue and dashboard requires a nonblank destination, the exact action purpose, a policy version and a 64-character lowercase hexadecimal policy hash in addition to the payload and private reference contract.
+
 ## Audit
 
 - **App:** every audit event is chained per incident with HMAC-SHA-256 (`AUDIT_INTEGRITY_KEY`), with an authenticated chain head, so edits, insertions, reordering and tail deletion in the database are detected. This is tamper-evident, not tamper-proof: someone holding both the database and the key can forge it.

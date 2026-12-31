@@ -6,7 +6,7 @@ import { InlineNotice } from '../ui/InlineNotice';
 import { SectionHeader } from '../ui/SectionHeader';
 import { Surface } from '../ui/Surface';
 import { refusalExplanation, unprovenExplanation } from './failureCodes';
-import { hasProtectedExecutor, isExecutableDecision, isHumanAuthorized, keepsPrivateReferenceContract, keepsRequiredFields } from './remediationRules';
+import { hasProtectedExecutor, isExecutableDecision, isHumanAuthorized, keepsPrivateReferenceContract, executionBlock } from './remediationRules';
 
 interface Props {
   /** Signed-in operator. Without it the panel cannot narrow by role and leaves enforcement to the server. */
@@ -142,7 +142,7 @@ export function RemediationPanel({ session = null, action, decision, execution, 
         </div>
       )}
       {legacyAuthorizationNeedsRebind && <div className="feedback feedback-error remediation-status-message" role="alert"><CircleAlert aria-hidden="true" /><span>This authorization predates operator provenance binding. Re-authorize it with the current authenticated operator before protected execution.</span></div>}
-      {hasVerifiedExecutor && action && keepsRequiredFields(action, decision) && !action.host && <div className="feedback feedback-error remediation-status-message" role="alert"><CircleAlert aria-hidden="true" /><span>Execution is blocked because this action has no approved destination. Create and evaluate a new action before authorizing remediation.</span></div>}
+      {executionBlock(action, decision) && <div className="feedback feedback-error remediation-status-message" role="alert"><CircleAlert aria-hidden="true" /><span>{executionBlock(action, decision)}</span></div>}
       {isPrivateNotification && action && decision && decision.decision !== 'DENY' && !hasRequiredPrivateReference && <div className="feedback feedback-error remediation-status-message" role="alert"><CircleAlert aria-hidden="true" /><span>Execution is blocked because security notification requires exactly the logical private reference verified_email to remain policy-allowed. Plaintext recipients and placeholder literals are not accepted.</span></div>}
       {canAuthorize && <Button variant="primary" onClick={onAuthorize} disabled={busy}><ShieldCheck aria-hidden="true" />{legacyAuthorizationNeedsRebind ? `Re-authorize ${actionLabel}` : `Authorize ${actionLabel}`}</Button>}
       {canExecute && <>

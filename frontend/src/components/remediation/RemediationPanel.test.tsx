@@ -16,7 +16,7 @@ const action: ActionProposal = {
 
 const decision: PolicyDecision = {
   id: 'decision-1', actionProposalId: action.id, decision: 'ALLOW', reasonCode: 'POLICY_ALLOW', reason: 'Allowed',
-  allowedFields: action.fields, redactedFields: [], allowedPrivateRefs: [], redactedPrivateRefs: [], evaluatedAt: '2026-09-12T18:00:01Z',
+  allowedFields: action.fields, redactedFields: [], allowedPrivateRefs: [], redactedPrivateRefs: [], policyVersion: 'v1', policyHash: 'a'.repeat(64), evaluatedAt: '2026-09-12T18:00:01Z',
 };
 
 function execution(state: RemediationExecution['state'], overrides: Partial<RemediationExecution> = {}): RemediationExecution {

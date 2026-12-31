@@ -17,7 +17,7 @@ const baseAction: ActionProposal = {
   requestId: 'request-1',
   action: 'revoke-credential',
   resource: 'credential:production-security-api',
-  purpose: 'security-remediation',
+  purpose: 'incident-remediation',
   host: 'attacker.example',
   fields: ['incident_id', 'credential_id', 'reason', 'api_key'],
   normalPayload: { incident_id: 'inc-1', credential_id: 'cred-1', reason: 'suspected compromise' },
@@ -37,7 +37,7 @@ function decision(type: PolicyDecision['decision'], overrides: Partial<PolicyDec
     redactedFields: type === 'REDACT' ? ['api_key'] : [],
     allowedPrivateRefs: [],
     redactedPrivateRefs: [],
-    policyVersion: '2026-09-13.1',
+    policyHash: 'a'.repeat(64), policyVersion: '2026-09-13.1',
     evaluatedAt: '2026-09-13T20:00:00.420Z',
     ...overrides,
   };
@@ -152,7 +152,7 @@ describe('ExecutiveDemoView', () => {
 
   it('names the verified state of a completed security notification', () => {
     const notify: ActionProposal = {
-      ...baseAction, action: 'notify-security', fields: ['incident_id', 'severity', 'summary'], privateRefs: ['verified_email'],
+      ...baseAction, action: 'notify-security', purpose: 'incident-notification', fields: ['incident_id', 'severity', 'summary'], privateRefs: ['verified_email'],
       normalPayload: { incident_id: 'inc-1', severity: 'high', summary: 'Credential exposure' }, status: 'REMEDIATED',
     };
     renderExecutive({

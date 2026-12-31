@@ -75,7 +75,7 @@ const ACTION: ActionProposal = {
 
 /** A decision that keeps every field of the proposal unless DENY, as Guard runtime returns for an executable result. */
 function decision(value: PolicyDecision['decision'], overrides: Partial<PolicyDecision> = {}): PolicyDecision {
-  return { id: 'decision-1', actionProposalId: ACTION.id, decision: value, reasonCode: value, reason: value, allowedFields: value === 'DENY' ? [] : ACTION.fields, redactedFields: [], allowedPrivateRefs: [], redactedPrivateRefs: [], evaluatedAt: '2026-09-12T00:00:01Z', ...overrides };
+  return { id: 'decision-1', actionProposalId: ACTION.id, decision: value, reasonCode: value, reason: value, allowedFields: value === 'DENY' ? [] : ACTION.fields, redactedFields: [], allowedPrivateRefs: [], redactedPrivateRefs: [], policyVersion: 'v1', policyHash: 'a'.repeat(64), evaluatedAt: '2026-09-12T00:00:01Z', ...overrides };
 }
 
 function execution(state: RemediationExecution['state']): RemediationExecution {
