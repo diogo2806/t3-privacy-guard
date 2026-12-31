@@ -52,6 +52,7 @@ export interface IncidentWorkspaceItem {
   requiresAttention: boolean;
 }
 export interface IncidentWorkspace { generatedAt: string; attentionCount: number; incidents: IncidentWorkspaceItem[]; }
+export type ProposalInput = Pick<ActionProposal, 'requestId' | 'action' | 'resource' | 'purpose' | 'host' | 'fields' | 'privateRefs'>;
 export interface ActionProposal { id: string; incidentId: string; requestId: string; action: string; resource: string; purpose: string; host?: string | null; fields: string[]; normalPayload?: Record<string, string>; privateRefs: string[]; status: ProposalStatus; createdAt: string; remediationAuthorizedBy?: string | null; remediationAuthorizedAt?: string | null; }
 export interface PolicyDecision {
   id: string;
@@ -224,7 +225,7 @@ function retryAfterSeconds(response: Response): number | undefined {
 }
 
 /** crypto.randomUUID exists only in secure contexts; the panel may be opened over plain HTTP on an internal host. */
-function newTraceId(): string {
+export function newTraceId(): string {
   const source = globalThis.crypto;
   if (typeof source?.randomUUID === 'function') return source.randomUUID();
   const bytes = new Uint8Array(16);
@@ -304,6 +305,7 @@ export const privacyGuardApi = {
   /** Adds an agent proposal to an incident that already exists. */
   analyzeAgentInIncident: (incidentId: string, prompt: string) => api<AgentAnalysis>(`/api/incidents/${encodeURIComponent(incidentId)}/agent-proposals`, { method: 'POST', body: JSON.stringify({ prompt }), timeoutMs: LONG_TIMEOUT_MS }),
   getIncident: (id: string) => api<Incident>(`/api/incidents/${encodeURIComponent(id)}`),
+  addAction: (incidentId: string, input: ProposalInput) => api<ActionProposal>(`/api/incidents/${encodeURIComponent(incidentId)}/actions`, { method: 'POST', body: JSON.stringify(input) }),
   listActions: (incidentId: string) => api<ActionProposal[]>(`/api/incidents/${encodeURIComponent(incidentId)}/actions`),
   evaluate: (incidentId: string, actionId: string) => api<PolicyDecision>(actionPath(incidentId, actionId, 'evaluate'), { method: 'POST' }),
   getDecision: (incidentId: string, actionId: string) => api<PolicyDecision>(actionPath(incidentId, actionId, 'decision')),

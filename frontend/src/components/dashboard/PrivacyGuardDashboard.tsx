@@ -10,6 +10,7 @@ import {
   type ExecutionTraceEvent,
   type Incident,
   type IncidentInput,
+  type ProposalInput,
   type IncidentWorkspace,
   type IncidentWorkspaceItem,
   type OperatorSession,
@@ -19,6 +20,7 @@ import {
 } from '../../services/privacyGuardApi';
 import { NewIncident } from '../incidents/NewIncident';
 import { Button } from '../ui/Button';
+import { ManualProposal } from '../actions/ManualProposal';
 import { ActionProposalPanel } from '../actions/ActionProposalPanel';
 import { AgentPromptPanel } from '../agent/AgentPromptPanel';
 import { AgentProposalPanel } from '../agent/AgentProposalPanel';
@@ -171,6 +173,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
   const canAnalyze = !roleBoundaryKnown || authorities.includes('ANALYST');
   const canReadPolicy = authorities.includes('POLICY_ADMIN') || authorities.includes('AUDITOR');
 
+  const [proposing, setProposing] = useState(false);
   const [creating, setCreating] = useState(false);
   const [policyOpened, setPolicyOpened] = useState(false);
   const [view, setView] = useState<DashboardView>('demo');
@@ -231,6 +234,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
   }, [onSessionExpired]);
 
   const clearIncidentRuntime = useCallback(() => {
+    setProposing(false);
     setIncident(null);
     setActions([]);
     setSelectedAction(null);
@@ -609,6 +613,53 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
     }
   });
 
+  const saveProposal = (input: ProposalInput) => run(async () => {
+    if (!incident || !authorities.includes('ANALYST')) return;
+    const generation = selectionGeneration.current;
+    let saved: ActionProposal | undefined;
+    try {
+      saved = await privacyGuardApi.addAction(incident.id, input);
+    } catch (cause) {
+      if (hasStatus(cause, 401)) { onSessionExpired(); return; }
+      if (!isCurrentSelection(generation)) return;
+      if (hasStatus(cause, 404)) {
+        selectionGeneration.current++;
+        clearIncidentRuntime();
+        setScenarioLinks(new Map());
+        removeWorkspaceIncident(incident.id);
+        setSelectedWorkspaceIncidentId(null);
+        setNotice('This incident is no longer active. Select another incident.');
+        return;
+      }
+      if (!hasStatus(cause, 409) && !hasStatus(cause, 0)) throw cause;
+      const stored = await privacyGuardApi.listActions(incident.id);
+      saved = stored.find(item => item.requestId === input.requestId);
+      if (!saved) {
+        if (isCurrentSelection(generation)) {
+          setActions(stored);
+          setError('Save not confirmed. Check the proposal list before retrying. Retrying this form uses the same request ID.');
+        }
+        return;
+      }
+    }
+    if (!isCurrentSelection(generation)) { await refreshWorkspace(); return; }
+    const next = ++selectionGeneration.current;
+    setProposing(false);
+    setAgentAnalysis(null);
+    setSelectedAction(saved);
+    setDecision(null);
+    setRemediationExecution(null);
+    setExecutionRead('loading');
+    setExecutionTrace([]);
+    try {
+      await Promise.all([refreshIncident(incident, saved.id, next), refreshWorkspace(), refreshBusinessImpact()]);
+      if (isCurrentSelection(next)) setNotice('Proposal recorded. Review its status before continuing.');
+    } catch (cause) {
+      if (hasStatus(cause, 401)) { onSessionExpired(); return; }
+      if (isCurrentSelection(next)) { setExecutionRead('error'); setError('Proposal saved. Reopen the incident to refresh the list.'); }
+    }
+  });
+
   const retryEvaluation = () => run(async () => {
     if (!incident || !selectedAction) return;
     const generation = selectionGeneration.current;
@@ -749,7 +800,11 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
                 {!incidentDetailLoading && (!incident ? <EmptyState analyst={authorities.includes('ANALYST')} /> : <>
                   <IncidentSummary incident={incident} />
                   {showSafePath && <NextRequiredAction busy={busy} onAskAgent={askAgentForRemediation} />}
-                  <div className="two-column"><ActionProposalPanel actions={actions} selectedActionId={selectedAction?.id ?? null} onSelect={selectAction} /><DecisionPanel decision={decision} /></div>
+                  <div className="two-column"><ActionProposalPanel actions={actions} selectedActionId={selectedAction?.id ?? null} onSelect={selectAction}>
+                    {authorities.includes('ANALYST') && (proposing
+                      ? <ManualProposal key={incident.id} busy={busy} onSave={saveProposal} onCancel={() => setProposing(false)} />
+                      : <Button disabled={busy} onClick={() => setProposing(true)}>New proposal</Button>)}
+                  </ActionProposalPanel><DecisionPanel decision={decision} /></div>
                   {!uncertain && <RemediationPanel session={session} action={selectedAction} decision={decision} execution={remediationExecution} busy={busy} onAuthorize={() => void authorize()} onExecute={() => void execute()} onVerify={() => void verifyExternalState()} />}
                 </>)}
               </div>
