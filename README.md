@@ -168,6 +168,8 @@ Impact includes only incidents with expiresAt strictly after the observation tim
 
 Audit evidence is scoped to the selected incident and latest local event. A refresh invalidates the previous verdict immediately, including on read errors.
 
+GET /api/incidents/{incidentId}/audit-evidence accepts a limit of 1–200 and an optional positive beforeSeq exclusive cursor. Follow nextSequence for older activity. Each page reconciles all local events against only its own runtime entries.
+
 ## Running
 
 With Docker (two containers, backend and frontend):

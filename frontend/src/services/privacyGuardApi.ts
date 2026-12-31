@@ -307,7 +307,7 @@ export const privacyGuardApi = {
   verifyRemediation: (incidentId: string, actionId: string) => api<RemediationExecution>(actionPath(incidentId, actionId, 'verify-remediation'), { method: 'POST', timeoutMs: LONG_TIMEOUT_MS }),
   executionTrace: (incidentId: string, actionId: string) => api<ExecutionTraceEvent[]>(actionPath(incidentId, actionId, 'trace')),
   history: (incidentId: string) => api<AuditEvent[]>(`/api/incidents/${encodeURIComponent(incidentId)}/history`),
-  auditEvidence: (incidentId: string, limit = 100) => api<AuditEvidence>(`/api/incidents/${encodeURIComponent(incidentId)}/audit-evidence?limit=${encodeURIComponent(String(limit))}`),
+  auditEvidence: (incidentId: string, limit = 100, beforeSeq?: number) => api<AuditEvidence>(`/api/incidents/${encodeURIComponent(incidentId)}/audit-evidence?limit=${encodeURIComponent(String(limit))}${beforeSeq == null ? '' : '&beforeSeq=' + encodeURIComponent(String(beforeSeq))}`),
   policy: () => api<PolicyView>('/api/policy'),
   policyHistory: (limit = 50) => api<PolicyHistoryEntry[]>(`/api/policy/history?limit=${encodeURIComponent(String(limit))}`),
   validatePolicy: (document: PolicyDocument) => api<PolicyValidation>('/api/policy/validate', { method: 'POST', body: JSON.stringify({ document }) }),

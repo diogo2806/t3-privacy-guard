@@ -124,9 +124,13 @@ public class RuntimeStatusClient {
     }
 
     public Optional<ActivityPage> activity(long fromMs, long toMs, int limit) {
+        return activity(null, fromMs, toMs, limit);
+    }
+
+    public Optional<ActivityPage> activity(Long beforeSeq, long fromMs, long toMs, int limit) {
         int boundedLimit = Math.max(1, Math.min(limit, MAX_ACTIVITY_LIMIT));
         try {
-            GuardRuntimeClient.Response response = runtime.activity(Caller.PROPOSAL, fromMs, toMs, boundedLimit);
+            GuardRuntimeClient.Response response = runtime.activity(Caller.PROPOSAL, beforeSeq, fromMs, toMs, boundedLimit);
             if (!response.ok() || response.body() == null) return Optional.empty();
             return Optional.of(mapper.treeToValue(response.body(), ActivityPage.class));
         } catch (TrustRuntimeUnavailableException | JsonProcessingException | IllegalArgumentException ex) {

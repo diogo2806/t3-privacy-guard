@@ -132,8 +132,9 @@ public class IncidentController {
     @GetMapping("/{incidentId}/audit-evidence")
     public AuditEvidenceResponse auditEvidence(
         @PathVariable String incidentId,
-        @RequestParam(defaultValue = "100") int limit
+        @RequestParam(defaultValue = "100") int limit,
+        @RequestParam(required = false) Long beforeSeq
     ) {
-        return auditEvidence.read(incidentId, limit);
+        return auditEvidence.read(incidentId, limit, beforeSeq);
     }
 }

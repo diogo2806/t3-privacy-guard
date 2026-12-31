@@ -39,21 +39,22 @@ function isLocalAuditEvidence(event: AuditEvent): event is LocalAuditEvidence {
 
 export function AuditTrail({ incidentId, events, onSessionExpired }: Props) {
   const auditVersion = events.at(-1)?.id ?? '';
-  const [snapshot, setEvidence] = useState<{ incidentId: string; auditVersion: string; result: AuditEvidence } | null>(null);
+  const [snapshot, setEvidence] = useState<{ incidentId: string; auditVersion: string; beforeSeq?: number; result: AuditEvidence } | null>(null);
   const evidence = snapshot && snapshot.incidentId === incidentId && snapshot.auditVersion === auditVersion ? snapshot.result : null;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Identifies the newest request; an answer to an older one (another incident, an earlier refresh) is ignored. */
   const latestRequest = useRef(0);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (beforeSeq?: number) => {
     const request = ++latestRequest.current;
     if (!incidentId) { setEvidence(null); setError(null); setLoading(false); return; }
     setEvidence(null);
     setLoading(true); setError(null);
     try {
-      const result = await privacyGuardApi.auditEvidence(incidentId);
-      if (latestRequest.current === request) setEvidence({ incidentId, auditVersion, result });
+      const result = beforeSeq === undefined ? await privacyGuardApi.auditEvidence(incidentId)
+        : await privacyGuardApi.auditEvidence(incidentId, 100, beforeSeq);
+      if (latestRequest.current === request) setEvidence({ incidentId, auditVersion, beforeSeq, result });
     } catch (cause) {
       if (latestRequest.current !== request) return;
       if (cause instanceof PrivacyGuardApiError && cause.status === 401 && onSessionExpired) { onSessionExpired(); return; }
@@ -92,6 +93,7 @@ export function AuditTrail({ incidentId, events, onSessionExpired }: Props) {
         <div className={`audit-provenance-note ${evidence.provenance.runtimeAvailable ? '' : 'audit-provenance-note-warning'}`} role={evidence.provenance.runtimeAvailable ? 'status' : 'alert'}>
           {evidence.provenance.message}
         </div>
+        <p>Reconciliation for this page</p>
         <div className="audit-summary-grid" aria-label="Audit reconciliation summary">
           <div><span>Matched</span><strong>{evidence.provenance.matched}</strong></div>
           <div><span>Unmatched</span><strong>{evidence.provenance.unmatched}</strong></div>
@@ -141,7 +143,12 @@ export function AuditTrail({ incidentId, events, onSessionExpired }: Props) {
             </li>)}
           </ol>
         )}
-        {evidence?.provenance.runtimeAvailable && !evidence.provenance.runtimeComplete && <p className="audit-window-note">The configured limit of {evidence.limit} events was reached. This view is intentionally bounded; unmatched items are not proof of absence.</p>}
+        {evidence?.provenance.runtimeAvailable && (!evidence.provenance.runtimeComplete || snapshot?.beforeSeq != null) &&
+          <p className="audit-window-note">Partial activity window. An unmatched event may be on another page.</p>}
+        {evidence?.nextSequence != null && evidence.nextSequence > 0 && Number.isSafeInteger(evidence.nextSequence)
+          && (snapshot?.beforeSeq == null || evidence.nextSequence < snapshot.beforeSeq) &&
+          <Button disabled={loading} onClick={() => void refresh(evidence.nextSequence ?? undefined)}>Older activity</Button>}
+        {evidence && snapshot?.beforeSeq != null && <Button disabled={loading} onClick={() => void refresh()}>Latest activity</Button>}
       </section>
     </Surface>
   );

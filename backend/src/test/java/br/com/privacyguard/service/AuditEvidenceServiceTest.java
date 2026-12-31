@@ -44,6 +44,12 @@ class AuditEvidenceServiceTest {
     }
 
     @Test
+    void rejectsNonPositiveCursors() {
+        assertThatThrownBy(() -> service.read("incident-1", 100, 0L))
+            .isInstanceOf(br.com.privacyguard.domain.InvalidRequestException.class);
+    }
+
+    @Test
     void expiredIncidentIsRejectedBeforeAuditOrRuntimeAccess() {
         when(incidents.findByIdAndExpiresAtAfter(
             org.mockito.ArgumentMatchers.eq("incident-1"),

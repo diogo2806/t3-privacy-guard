@@ -76,7 +76,11 @@ public class GuardRuntimeClient {
     }
 
     public Response activity(Caller caller, long fromMs, long toMs, int limit) {
-        return response(runtime.activity(caller.id(), null, fromMs, toMs, limit));
+        return activity(caller, null, fromMs, toMs, limit);
+    }
+
+    public Response activity(Caller caller, Long beforeSeq, long fromMs, long toMs, int limit) {
+        return response(runtime.activity(caller.id(), beforeSeq, fromMs, toMs, limit));
     }
 
     public Response policy(Caller caller) {

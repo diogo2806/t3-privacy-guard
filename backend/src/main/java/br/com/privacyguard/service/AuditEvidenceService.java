@@ -50,6 +50,14 @@ public class AuditEvidenceService {
 
     @Transactional(readOnly = true)
     public AuditEvidenceResponse read(String incidentId, int requestedLimit) {
+        return read(incidentId, requestedLimit, null);
+    }
+
+    @Transactional(readOnly = true)
+    public AuditEvidenceResponse read(String incidentId, int requestedLimit, Long beforeSeq) {
+        if (beforeSeq != null && beforeSeq < 1) {
+            throw new br.com.privacyguard.domain.InvalidRequestException("beforeSeq must be positive");
+        }
         if (requestedLimit < 1 || requestedLimit > MAX_LIMIT) throw new br.com.privacyguard.domain.InvalidRequestException("Activity limit must be between 1 and 200");
         IncidentEntity incident = incidents.findByIdAndExpiresAtAfter(incidentId, Instant.now())
             .orElseThrow(() -> new IncidentNotFoundException("Incident not found"));
@@ -66,7 +74,8 @@ public class AuditEvidenceService {
         long toMs = Instant.now().plusSeconds(CLOCK_SKEW_MARGIN_SECONDS).toEpochMilli();
         Optional<ActivityPage> activity = tenant.filter(RuntimeStatusClient.TenantStatus::ready)
             .flatMap(ignored -> contract)
-            .flatMap(ignored -> runtime.activity(fromMs, toMs, requestedLimit));
+            .flatMap(ignored -> beforeSeq == null ? runtime.activity(fromMs, toMs, requestedLimit)
+                : runtime.activity(beforeSeq, fromMs, toMs, requestedLimit));
 
         if (activity.isEmpty() || tenant.isEmpty() || contract.isEmpty()) {
             return degraded(local, integrityResponse, requestedLimit, source);
@@ -137,8 +146,9 @@ public class AuditEvidenceService {
             .toList();
         int runtimeOnly = (int) runtimeEvidence.stream().filter(event -> event.status() == AuditReconciliationStatus.RUNTIME_ONLY).count();
 
-        String message = provenanceMessage(source, page.complete(), proposalAgentDid.isPresent(), protectedExecutorDid.isPresent());
-        AuditProvenance provenance = new AuditProvenance(true, true, page.complete(), matched, unmatched, localOnly, runtimeOnly, message);
+        boolean complete = beforeSeq == null && page.complete();
+        String message = provenanceMessage(source, complete, proposalAgentDid.isPresent(), protectedExecutorDid.isPresent());
+        AuditProvenance provenance = new AuditProvenance(true, true, complete, matched, unmatched, localOnly, runtimeOnly, message);
         return new AuditEvidenceResponse(localEvidence, runtimeEvidence, provenance, integrityResponse, page.nextSequence(), requestedLimit);
     }
 
