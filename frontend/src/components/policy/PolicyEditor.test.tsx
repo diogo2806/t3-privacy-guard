@@ -78,7 +78,8 @@ describe('PolicyEditor', () => {
     const validate = vi.spyOn(privacyGuardApi, 'validatePolicy').mockResolvedValue({ valid: true, version: 'v2', hash: 'c'.repeat(64) });
     const publish = vi.spyOn(privacyGuardApi, 'publishPolicy').mockResolvedValue({ changed: true, version: 'v2', hash: 'c'.repeat(64), previousVersion: 'v1', previousHash: HASH });
     const user = userEvent.setup();
-    render(<PolicyEditor canEdit onSessionExpired={vi.fn()} />);
+    const changed = vi.fn();
+    render(<PolicyEditor canEdit onSessionExpired={vi.fn()} onPolicyChanged={changed} />);
 
     const publishButton = await screen.findByRole('button', { name: 'Publish version v2' });
     expect(publishButton).toBeDisabled();
@@ -96,6 +97,7 @@ describe('PolicyEditor', () => {
     expect(screen.getByText('Make version v2 the active policy?')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Confirm publish' }));
     await waitFor(() => expect(publish).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(changed).toHaveBeenCalledOnce());
     expect(publish.mock.calls[0]?.[0].version).toBe('v2');
     expect(publish.mock.calls[0]?.[1]).toBe(HASH);
     expect(await screen.findByText('Version v2 is now the active policy.')).toBeInTheDocument();

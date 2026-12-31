@@ -20,6 +20,7 @@ interface Props {
   /** POLICY_ADMIN may publish and roll back; other roles that reach this tab (AUDITOR) only read. */
   canEdit: boolean;
   visible?: boolean;
+  onPolicyChanged?: () => void;
   onSessionExpired: () => void;
 }
 
@@ -48,7 +49,7 @@ const OPERATION_LABEL: Record<PolicyHistoryEntry['operation'], string> = { seed:
 /** A change waiting for the operator's explicit confirmation. Both kinds replace the policy every new decision uses. */
 type PendingChange = { kind: 'publish' } | { kind: 'rollback'; version: string };
 
-export function PolicyEditor({ canEdit, visible = true, onSessionExpired }: Props) {
+export function PolicyEditor({ canEdit, visible = true, onPolicyChanged, onSessionExpired }: Props) {
   const [view, setView] = useState<PolicyView | null>(null);
   const [history, setHistory] = useState<PolicyHistoryEntry[]>([]);
   const [draft, setDraft] = useState<PolicyDraft | null>(null);
@@ -155,6 +156,7 @@ export function PolicyEditor({ canEdit, visible = true, onSessionExpired }: Prop
       return true;
     }
     if (cause.code !== 'POLICY_CHANGED') return false;
+    onPolicyChanged?.();
     const reason = cause.message || fallback;
     const reloaded = await load({ keepDraft: true });
     setError(reloaded
@@ -170,6 +172,7 @@ export function PolicyEditor({ canEdit, visible = true, onSessionExpired }: Prop
     setPendingChange(null);
     try {
       const change = await privacyGuardApi.publishPolicy(candidate, view.hash ?? null);
+      if (change.changed) onPolicyChanged?.();
       dirty.current = false;
       await load();
       setNotice(change.changed ? `Version ${change.version} is now the active policy.` : `Version ${change.version} was already active; nothing changed.`);
@@ -187,6 +190,7 @@ export function PolicyEditor({ canEdit, visible = true, onSessionExpired }: Prop
     setPendingChange(null);
     try {
       const change = await privacyGuardApi.rollbackPolicy(version, view.hash ?? null);
+      if (change.changed) onPolicyChanged?.();
       // An unpublished draft survives a rollback; it is then compared against the version that became active.
       await load({ keepDraft: dirty.current });
       setNotice(`Version ${change.version} is active again.`);
