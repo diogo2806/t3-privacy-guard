@@ -186,6 +186,16 @@ describe('AuditTrail', () => {
     expect(screen.getByText(localEvent.message)).toBeInTheDocument();
   });
 
+  it('uses the exclusive cursor and returns to the latest activity', async () => {
+    const spy = vi.spyOn(privacyGuardApi, 'auditEvidence').mockResolvedValueOnce({ ...matchedEvidence, nextSequence: 42 })
+      .mockResolvedValue(matchedEvidence);
+    render(<AuditTrail incidentId="incident-1" events={[localEvent]} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Older activity' }));
+    expect(spy).toHaveBeenLastCalledWith('incident-1', 100, 42);
+    await userEvent.click(await screen.findByRole('button', { name: 'Latest activity' }));
+    expect(spy).toHaveBeenLastCalledWith('incident-1');
+  });
+
   it('drops the evidence of the previous incident and ignores its late answer', async () => {
     let answerFirst: (evidence: AuditEvidence) => void = () => undefined;
     const otherEvent: AuditEvent = { ...localEvent, id: 'local-2', incidentId: 'incident-2', message: 'Incident two event' };
