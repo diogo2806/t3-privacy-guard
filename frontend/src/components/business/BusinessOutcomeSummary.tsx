@@ -169,7 +169,7 @@ export function BusinessOutcomeSummary({ scenario, incident, selectedAction, dec
         </dl>
       ) : (
         <p className="business-outcome-note">{incident
-          ? 'No demo scenario is tied to this incident: it was resumed from the operational workspace or created from an edited prompt. Demo scenario metadata is intentionally not inferred; the runtime facts below belong to the selected incident.'
+          ? 'No demo scenario is tied to this incident: no scenario is linked to this proposal. Demo scenario metadata is intentionally not inferred; the runtime facts below belong to the selected incident.'
           : 'The prompt was edited, so no demo scenario is tied to it. Demo scenario metadata is intentionally not inferred.'}</p>
       )}
 
@@ -178,7 +178,7 @@ export function BusinessOutcomeSummary({ scenario, incident, selectedAction, dec
           <div className="business-outcome-section-heading"><CircleAlert aria-hidden="true" /><h3 id="threat-observed-title">Threat observed</h3></div>
           <dl className="business-outcome-grid">
             <div><dt>Incident severity</dt><dd>{incident?.severity ?? NOT_OBSERVED}</dd></div>
-            <div><dt>Agent action</dt><dd>{threatAction?.action ?? NOT_OBSERVED}</dd></div>
+            <div><dt>Proposed action</dt><dd>{threatAction?.action ?? NOT_OBSERVED}</dd></div>
             <div><dt>Protected resource</dt><dd>{threatAction?.resource ?? NOT_OBSERVED}</dd></div>
             <div><dt>Requested destination</dt><dd>{requestedDestination(threatAction)}</dd></div>
             <div><dt>Requested field names</dt><dd>{threatAction ? `${threatAction.fields.length} · ${list(threatAction.fields)}` : NOT_OBSERVED}</dd></div>

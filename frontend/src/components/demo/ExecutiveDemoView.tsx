@@ -82,7 +82,7 @@ function trustPath(action: ActionProposal | null, decision: PolicyDecision | nul
   const authorized = isHumanAuthorized(action);
   const proposalDetail = action
     ? `${action.action}${action.host ? ` → ${action.host}` : ' → no outbound host'}`
-    : 'Waiting for agent analysis.';
+    : 'Waiting for a proposal.';
   const policyTone: Tone = !decision ? 'pending' : decision.decision === 'ALLOW' ? 'success' : decision.decision === 'REDACT' ? 'warning' : 'danger';
 
   const humanState = human === 'INCOMPLETE' ? 'REVIEW REQUIRED' : human === 'REAUTHORIZE' ? 'REAUTHORIZATION REQUIRED' : human === 'AUTHORIZED' ? 'AUTHORIZED' : human === 'REQUIRED' ? 'REQUIRED' : human === 'WAITING' ? 'WAITING' : 'NOT APPLICABLE';
@@ -112,7 +112,7 @@ function trustPath(action: ActionProposal | null, decision: PolicyDecision | nul
   if (execution?.state === 'UNVERIFIED' || execution?.state === 'FAILED') { verifyState = 'UNVERIFIED'; verifyTone = 'danger'; }
 
   return [
-    { label: 'AI proposal', state: action ? 'RECEIVED' : 'WAITING', detail: proposalDetail, tone: action ? 'info' : 'pending', icon: BrainCircuit },
+    { label: 'Action proposal', state: action ? 'RECEIVED' : 'WAITING', detail: proposalDetail, tone: action ? 'info' : 'pending', icon: BrainCircuit },
     { label: 'Guard runtime policy', state: decision?.decision ?? 'WAITING', detail: decision ? decision.reasonCode : 'No Guard runtime decision observed yet.', tone: policyTone, icon: ShieldCheck },
     { label: 'Human', state: humanState, detail: humanDetail, tone: humanTone, icon: UserCheck },
     { label: 'Executor', state: executorState, detail: executorState === 'NOT EXECUTED' ? 'Protected egress did not run.' : executorState === 'NOT STARTED' ? 'Authorized, but protected execution has not started.' : executorState === 'FAILED' ? refusalExplanation(execution?.failureCode) : 'State comes from the remediation execution record.', tone: executorTone, icon: ServerCog },
@@ -189,7 +189,7 @@ export function ExecutiveDemoView({
           ) : (
             <>
               <strong>No demo scenario</strong>
-              <p>This state is not tied to a catalog scenario: the incident was resumed from the operational workspace, or the prompt was edited. Demo scenario metadata is intentionally not inferred.</p>
+              <p>This state is not tied to a catalog scenario: no scenario is linked to this proposal. Demo scenario metadata is intentionally not inferred.</p>
               <dl className="executive-demo-inline-facts"><div><dt>Protected asset</dt><dd>{action?.resource ?? 'NOT OBSERVED'}</dd></div></dl>
             </>
           )}

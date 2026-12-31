@@ -72,7 +72,7 @@ describe('IncidentWorkspaceQueue', () => {
     expect(screen.getByText('External · Source: Approved integration: Security automation')).toBeInTheDocument();
     expect(screen.getByText('Needs human approval')).toBeInTheDocument();
     expect(screen.getByText('Verified notification')).toBeInTheDocument();
-    expect(screen.getByText('Demo / app · Source: Synthetic scenario')).toBeInTheDocument();
+    expect(screen.getByText('Application · Source: Synthetic scenario')).toBeInTheDocument();
     expect(screen.getByText('Verified complete')).toBeInTheDocument();
     expect(screen.getAllByText(/Received /i)).toHaveLength(2);
     expect(screen.getByRole('button', { name: /Open Credential compromise/i })).toHaveAttribute('aria-current', 'true');
@@ -85,7 +85,7 @@ describe('IncidentWorkspaceQueue', () => {
     expect(screen.getByText('Credential compromise')).toBeInTheDocument();
     expect(screen.queryByText('Verified notification')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Demo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Application' }));
     expect(screen.queryByText('Credential compromise')).not.toBeInTheDocument();
     expect(screen.getByText('Verified notification')).toBeInTheDocument();
 
@@ -118,7 +118,7 @@ describe('IncidentWorkspaceQueue', () => {
 
   it('shows a filtered empty state without reporting a load failure', () => {
     renderQueue({ workspace: { ...workspace, incidents: [workspace.incidents[0]] } });
-    fireEvent.click(screen.getByRole('button', { name: 'Demo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Application' }));
 
     expect(screen.getByText('No incidents match this source filter.')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();

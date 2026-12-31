@@ -194,6 +194,8 @@ GET /api/incidents/{incidentId}/audit-evidence accepts a limit of 1–200 and an
 
 A successful full workspace refresh removes an expired selection and its detail from the dashboard. Filters and failed reads do not change the selection.
 
+Application and External describe incident origin only. The AGENT_PROPOSAL trace stage is displayed as Action proposal for both manual and agent requests. Only the provider response identifies an AI result.
+
 ## Running
 
 With Docker (two containers, backend and frontend):

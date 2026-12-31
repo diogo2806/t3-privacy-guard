@@ -6,6 +6,7 @@ import { SectionHeader } from '../ui/SectionHeader';
 import { Surface } from '../ui/Surface';
 
 function label(value: string) {
+  if (value === 'AGENT_PROPOSAL') return 'Action proposal';
   return value.replaceAll('_', ' ').toLowerCase().replace(/(^|\s)\S/g, (letter) => letter.toUpperCase());
 }
 
