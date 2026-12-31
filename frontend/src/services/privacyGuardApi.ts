@@ -32,6 +32,7 @@ export type IncidentWorkspaceStage =
   | 'FAILED_REVIEW_REQUIRED'
   | 'STATE_UNAVAILABLE';
 
+export type IncidentInput = Pick<Incident, 'title' | 'severity' | 'summary' | 'source'>;
 export interface Incident { id: string; title: string; severity: Severity; summary: string; source: string; status: string; createdAt: string; expiresAt: string; }
 export interface IncidentWorkspaceItem {
   id: string;
@@ -296,6 +297,7 @@ export const privacyGuardApi = {
   logout: async () => { await api<void>('/api/auth/logout', { method: 'POST' }); csrfState = null; },
   systemStatus: () => api<SystemStatus>('/api/system/status'),
   businessImpact: (window: BusinessImpactWindow = 'retained') => api<BusinessImpact>(`/api/business-impact?window=${encodeURIComponent(window)}`),
+  createIncident: (input: IncidentInput) => api<Incident>('/api/incidents', { method: 'POST', body: JSON.stringify(input) }),
   incidentWorkspace: () => api<IncidentWorkspace>('/api/incident-workspace'),
   /** Creates a new incident from the prompt and evaluates the agent proposal. */
   analyzeAgent: (prompt: string) => api<AgentAnalysis>('/api/agent/analyze', { method: 'POST', body: JSON.stringify({ prompt }), timeoutMs: LONG_TIMEOUT_MS }),
