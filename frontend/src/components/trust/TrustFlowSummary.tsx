@@ -134,7 +134,7 @@ function trustSteps(
   if (execution?.state === 'UNVERIFIED' || execution?.state === 'FAILED') { verificationState = 'UNVERIFIED'; verificationTone = 'danger'; }
 
   return [
-    { label: 'AI', state: proposalReceived ? 'RECEIVED' : 'WAITING', detail: proposalReceived ? 'A structured action proposal exists. The Proposal Agent can request policy evaluation but cannot execute protected actions.' : 'Waiting for an agent proposal.', tone: proposalReceived ? 'info' : 'pending', icon: BrainCircuit },
+    { label: 'Proposal', state: proposalReceived ? 'RECEIVED' : 'WAITING', detail: proposalReceived ? 'A structured action proposal exists. The Proposal Agent can request policy evaluation but cannot execute protected actions.' : 'Waiting for a proposal.', tone: proposalReceived ? 'info' : 'pending', icon: BrainCircuit },
     { label: 'Policy', state: decision?.decision ?? (selectedAction?.status === 'PENDING' ? 'PENDING' : 'WAITING'), detail: policyDetail, tone: policyTone, icon: ShieldCheck },
     { label: 'Human', state: humanState, detail: humanDetail(human, selectedAction, decision), tone: humanTone, icon: UserCheck },
     { label: 'Execute', state: executionState, detail: executionState === 'BLOCKED' ? blockedExecutionDetail(selectedAction, decision, human, executable, status) : executionState === 'READY' ? 'The authorized request may invoke the Protected Executor and the configured external integration.' : executionState === 'EXECUTING' ? 'The Protected Executor durably claimed execution and it is in progress.' : executionState === 'ACCEPTED' ? 'The external action was accepted; acceptance is not completion.' : executionState === 'UNVERIFIED' ? 'The external outcome is ambiguous and is not reported as completed.' : refusalExplanation(execution?.failureCode), tone: executionTone, icon: ServerCog },
@@ -163,7 +163,7 @@ function resultMessage(decision: PolicyDecision | null, selectedAction: ActionPr
   if (!statusLoading && !status?.evaluationReady) return 'Guard runtime controls are unavailable or incomplete. A function grant alone is never treated as authorization.';
 
   const integrationMessage = !statusLoading && status ? externalIntegrationMessage(status) : null;
-  if (!proposalReceived) return integrationMessage ?? 'Analyze a synthetic scenario. The AI can propose, but it cannot authorize or execute.';
+  if (!proposalReceived) return integrationMessage ?? 'Create or select a proposal. The AI can propose, but it cannot authorize or execute.';
   if (!decision) return selectedAction?.status === 'PENDING' ? 'The proposal is waiting for Guard runtime policy evaluation.' : 'A proposal exists, but Guard runtime policy has not produced a decision yet.';
   if (decision.decision === 'DENY') return 'Proposal blocked before protected egress. No execution is claimed.';
   const human = humanAuthorizationState(selectedAction, decision);

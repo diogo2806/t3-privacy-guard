@@ -16,7 +16,7 @@ describe('ActionProposalPanel', () => {
   it('says so when the agent has proposed nothing', () => {
     render(<ActionProposalPanel actions={[]} selectedActionId={null} onSelect={vi.fn()} />);
 
-    expect(screen.getByText('No agent action has been proposed yet.')).toBeInTheDocument();
+    expect(screen.getByText('No proposals yet.')).toBeInTheDocument();
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
 

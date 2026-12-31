@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Bot, ExternalLink, FileText } from 'lucide-react';
+import { ListChecks, ExternalLink, FileText } from 'lucide-react';
 import type { ActionProposal } from '../../services/privacyGuardApi';
 import { SectionHeader } from '../ui/SectionHeader';
 import { Surface } from '../ui/Surface';
@@ -9,9 +9,9 @@ interface Props { children?: ReactNode; actions: ActionProposal[]; selectedActio
 export function ActionProposalPanel({ children, actions, selectedActionId, onSelect }: Props) {
   return (
     <Surface aria-labelledby="action-proposals-title">
-      <SectionHeader eyebrow="Agent proposals" title="Requested actions" titleId="action-proposals-title" icon={<Bot aria-hidden="true" />} />
+      <SectionHeader eyebrow="Proposals" title="Requested actions" titleId="action-proposals-title" icon={<ListChecks aria-hidden="true" />} />
       {children}
-      {actions.length === 0 ? <p className="empty-copy">No agent action has been proposed yet.</p> : (
+      {actions.length === 0 ? <p className="empty-copy">No proposals yet.</p> : (
         <ul className="action-list" aria-label="Proposals in this incident">
           {actions.map((action) => {
             const selected = selectedActionId === action.id;

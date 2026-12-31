@@ -19,7 +19,7 @@ interface IncidentWorkspaceQueueProps {
   onRetrySelected: () => void;
 }
 
-type SourceFilter = 'ALL' | 'EXTERNAL' | 'DEMO';
+type SourceFilter = 'ALL' | 'EXTERNAL' | 'APPLICATION';
 
 const STAGE_LABELS: Record<IncidentWorkspaceStage, string> = {
   NEEDS_ANALYSIS: 'Needs analysis',
@@ -58,13 +58,13 @@ function attentionLabel(count: number): string {
 }
 
 function originLabel(item: IncidentWorkspaceItem): string {
-  return item.originType === 'EXTERNAL' ? 'External' : 'Demo / app';
+  return item.originType === 'EXTERNAL' ? 'External' : 'Application';
 }
 
 function matchesSourceFilter(item: IncidentWorkspaceItem, filter: SourceFilter): boolean {
   if (filter === 'ALL') return true;
   if (filter === 'EXTERNAL') return item.originType === 'EXTERNAL';
-  return item.originType !== 'EXTERNAL';
+  return item.originType === 'APPLICATION';
 }
 
 export function IncidentWorkspaceQueue({
@@ -100,7 +100,7 @@ export function IncidentWorkspaceQueue({
           <strong>Source filter:</strong>
           <Button variant={sourceFilter === 'ALL' ? 'primary' : 'ghost'} aria-pressed={sourceFilter === 'ALL'} onClick={() => setSourceFilter('ALL')}>All</Button>
           <Button variant={sourceFilter === 'EXTERNAL' ? 'primary' : 'ghost'} aria-pressed={sourceFilter === 'EXTERNAL'} onClick={() => setSourceFilter('EXTERNAL')}>External</Button>
-          <Button variant={sourceFilter === 'DEMO' ? 'primary' : 'ghost'} aria-pressed={sourceFilter === 'DEMO'} onClick={() => setSourceFilter('DEMO')}>Demo</Button>
+          <Button variant={sourceFilter === 'APPLICATION' ? 'primary' : 'ghost'} aria-pressed={sourceFilter === 'APPLICATION'} onClick={() => setSourceFilter('APPLICATION')}>Application</Button>
         </div>
         <div className="incident-workspace-refresh">
           {updatedAt && workspace && <span>Updated <time dateTime={workspace.generatedAt}>{updatedAt}</time></span>}

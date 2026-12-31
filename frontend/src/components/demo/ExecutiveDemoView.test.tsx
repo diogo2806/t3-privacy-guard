@@ -111,7 +111,7 @@ describe('ExecutiveDemoView', () => {
     renderExecutive();
 
     expect(screen.getByTestId('executive-observed-outcome')).toHaveTextContent('NOT YET OBSERVED');
-    expect(screen.getByTestId('executive-step-ai-proposal')).toHaveTextContent('WAITING');
+    expect(screen.getByTestId('executive-step-action-proposal')).toHaveTextContent('WAITING');
     expect(screen.getByTestId('executive-step-guard-runtime-policy')).toHaveTextContent('No Guard runtime decision observed yet.');
     expectProofFact('Policy version', 'NOT OBSERVED');
   });
