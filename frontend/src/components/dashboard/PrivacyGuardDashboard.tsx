@@ -238,11 +238,19 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
     setHistory([]);
   }, []);
 
+  const statusRequest = useRef(0);
   const refreshSystem = useCallback(async () => {
+    const request = ++statusRequest.current;
+    setSystemStatus(null);
     setStatusLoading(true);
-    try { setSystemStatus(await privacyGuardApi.systemStatus()); }
-    catch (cause) { setSystemStatus(null); handleError(cause, 'Unable to load system status.'); }
-    finally { setStatusLoading(false); }
+    try {
+      const current = await privacyGuardApi.systemStatus();
+      if (request === statusRequest.current) setSystemStatus(current);
+    } catch (cause) {
+      if (request === statusRequest.current || hasStatus(cause, 401)) handleError(cause, 'Unable to load system status.');
+    } finally {
+      if (request === statusRequest.current) setStatusLoading(false);
+    }
   }, [handleError]);
 
   const refreshWorkspace = useCallback(async ({ background = false }: { background?: boolean } = {}): Promise<IncidentWorkspace | null> => {
@@ -728,7 +736,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
         )}
 
         {policyOpened && canReadPolicy && <div hidden={view !== 'policy'}>
-          <PolicyEditor visible={view === 'policy'} canEdit={authorities.includes('POLICY_ADMIN')} onSessionExpired={onSessionExpired} />
+          <PolicyEditor onPolicyChanged={() => void refreshSystem()} visible={view === 'policy'} canEdit={authorities.includes('POLICY_ADMIN')} onSessionExpired={onSessionExpired} />
         </div>}
 
         {view === 'presentation' && !uncertain && (
