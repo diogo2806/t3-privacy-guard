@@ -502,7 +502,36 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
   const analyzeInOpenIncident = (currentPrompt: string) => run(async () => {
     if (!incident) return;
     const generation = selectionGeneration.current;
-    const result = await requestAnalysis(() => privacyGuardApi.analyzeAgentInIncident(incident.id, currentPrompt));
+    let result: AgentAnalysis | null;
+    try {
+      result = await requestAnalysis(() => privacyGuardApi.analyzeAgentInIncident(incident.id, currentPrompt));
+    } catch (cause) {
+      if (hasStatus(cause, 401)) { onSessionExpired(); return; }
+      if (!isCurrentSelection(generation)) return;
+      setAgentAnalysis(null);
+      setIncidentScenarioId(null);
+      setDecision(null);
+      setRemediationExecution(null);
+      setExecutionTrace([]);
+      setExecutionRead('loading');
+      try {
+        await Promise.all([refreshIncident(incident, undefined, generation), refreshWorkspace(), refreshBusinessImpact()]);
+      } catch (readError) {
+        if (hasStatus(readError, 401)) { onSessionExpired(); return; }
+        if (isCurrentSelection(generation)) {
+          setSelectedAction(null);
+          setActions([]);
+          setError('Analysis could not finish. Reopen the incident to check saved proposals before trying again.');
+        }
+        return;
+      }
+      if (isCurrentSelection(generation)) {
+        const timeout = cause instanceof PrivacyGuardApiError && cause.kind === 'timeout';
+        setError(describe(cause, 'Analysis could not finish.') + (timeout ? ' The result may still arrive.' : '')
+          + ' Check saved proposals before trying again. A pending proposal can be evaluated without resending the prompt.');
+      }
+      return;
+    }
     if (!result) return;
     if (!isCurrentSelection(generation)) {
       await Promise.all([refreshWorkspace(), refreshBusinessImpact()]);

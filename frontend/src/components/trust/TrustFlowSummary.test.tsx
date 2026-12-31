@@ -112,7 +112,7 @@ describe('TrustFlowSummary', () => {
     const onRetryEvaluation = vi.fn();
     renderSummary({ selectedAction: { ...ACTION, status: 'PENDING' }, onRetryEvaluation });
     expect(screen.getByText('The proposal is waiting for Guard runtime policy evaluation.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Retry Guard runtime evaluation' }));
+    await user.click(screen.getByRole('button', { name: 'Evaluate saved proposal' }));
     expect(onRetryEvaluation).toHaveBeenCalledTimes(1);
   });
 

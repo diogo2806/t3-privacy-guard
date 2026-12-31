@@ -96,6 +96,8 @@ Agents you already run (Claude, Copilot, internal agents) can use Privacy Guard 
 
 MCP exposes evaluation and read-back only. Human authorization and protected execution stay in the dashboard flow.
 
+On an interrupted analysis in an existing incident, the dashboard reloads proposals, history, queue and impact without retrying inference. Verify the selected pending proposal before evaluating it.
+
 ## Private data
 
 The application carries the logical reference `verified_email`, never the address:
