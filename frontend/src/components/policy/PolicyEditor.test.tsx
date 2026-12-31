@@ -157,7 +157,7 @@ describe('PolicyEditor', () => {
     const policy = vi.spyOn(privacyGuardApi, 'policy').mockResolvedValue(VIEW);
     vi.spyOn(privacyGuardApi, 'policyHistory').mockResolvedValue(HISTORY);
     const publish = vi.spyOn(privacyGuardApi, 'publishPolicy')
-      .mockRejectedValueOnce(new PrivacyGuardApiError('The policy changed since you opened it.', 409))
+      .mockRejectedValueOnce(new PrivacyGuardApiError('The policy changed since you opened it.', 409, undefined, 'http', undefined, 'POLICY_CHANGED'))
       .mockResolvedValue({ changed: true, version: 'v3', hash: 'e'.repeat(64) });
     const user = userEvent.setup();
     render(<PolicyEditor canEdit onSessionExpired={vi.fn()} />);

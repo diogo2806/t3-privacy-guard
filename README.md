@@ -150,6 +150,8 @@ The editor suggests an unused decimal suffix using exact integer arithmetic and 
 
 The policy tab keeps unpublished input in memory until discard, publish or session end. On return, it reloads the reference and invalidates confirmations and validation. A failed reload disables changes until the next successful read.
 
+The editor retains the problem code. POLICY_CHANGED refreshes the comparison base. VERSION_EXISTS requires a new name and VERSION_INTEGRITY_FAILED stops the operation without fallback.
+
 ## Human governance
 
 Five application roles: `ANALYST` (incidents, agent analysis, proposals), `APPROVER` (authorizes remediation), `EXECUTOR` (executes and verifies), `AUDITOR` (read-only, including the policy) and `POLICY_ADMIN` (publishes and rolls back policy versions). With single sign-on (OpenID Connect: Entra ID, Okta, Keycloak...) the roles come from the provider's groups through `OIDC_ROLE_MAPPING`, MFA is the provider's, and local accounts can be switched off. With `ENTERPRISE_SOD_ENABLED=true` the account that authorized a remediation can never execute or verify it, whatever roles it holds; with local accounts each role is then a distinct account (the policy administrator is optional). Without it, a single operator account may hold all roles; the dashboard labels that mode as local/demo.

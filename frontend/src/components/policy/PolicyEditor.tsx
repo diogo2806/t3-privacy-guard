@@ -57,6 +57,7 @@ export function PolicyEditor({ canEdit, visible = true, onSessionExpired }: Prop
   const [saving, setBusy] = useState(false);
   const [stale, setStale] = useState(false);
   const dirty = useRef(false);
+  const [taken, setTaken] = useState<string | null>(null);
   const readGeneration = useRef(0);
   const busy = saving || loading || stale;
   const [error, setError] = useState<string | null>(null);
@@ -114,7 +115,7 @@ export function PolicyEditor({ canEdit, visible = true, onSessionExpired }: Prop
   const candidate = useMemo<PolicyDocument | null>(() => (draft ? fromDraft(draft) : null), [draft]);
   const preview = validation?.valid && validation.document ? validation.document : candidate;
   const changes = useMemo(() => (view?.document && preview ? diffPolicies(view.document, preview) : []), [view, preview]);
-  const known = [view?.version ?? '', ...history.map(item => item.version)];
+  const known = [taken ?? '', view?.version ?? '', ...history.map(item => item.version)];
   const problems = draft ? draftProblems(draft, known) : [];
 
   const updateDraft = (next: PolicyDraft) => { dirty.current = true; setDraft(next); setValidation(null); setNotice(null); setPendingChange(null); };
@@ -128,6 +129,7 @@ export function PolicyEditor({ canEdit, visible = true, onSessionExpired }: Prop
     setBusy(true);
     setError(null);
     try {
+      setValidation(null);
       setValidation(await privacyGuardApi.validatePolicy(candidate));
     } catch (cause) {
       handleError(cause, 'The policy could not be validated.');
@@ -137,11 +139,22 @@ export function PolicyEditor({ canEdit, visible = true, onSessionExpired }: Prop
   };
 
   /**
-   * 409 means the active policy is no longer the one this screen compared against. Read it again so the next attempt
+   * POLICY_CHANGED means the active policy is no longer the one this screen compared against. Read it again so the next attempt
    * carries the current hash, and keep the draft: the operator reviews it against the new active version.
    */
   const recoverFromConflict = async (cause: unknown, fallback: string): Promise<boolean> => {
+    setValidation(null);
     if (!(cause instanceof PrivacyGuardApiError) || cause.status !== 409) return false;
+    if (cause.code === 'VERSION_EXISTS') {
+      setTaken(draft?.version ?? null);
+      setError('Choose a new version name. This name is already in use.');
+      return true;
+    }
+    if (cause.code === 'VERSION_INTEGRITY_FAILED') {
+      setError('The stored version failed its integrity check. No other version was selected.');
+      return true;
+    }
+    if (cause.code !== 'POLICY_CHANGED') return false;
     const reason = cause.message || fallback;
     const reloaded = await load({ keepDraft: true });
     setError(reloaded
@@ -238,8 +251,9 @@ export function PolicyEditor({ canEdit, visible = true, onSessionExpired }: Prop
           {editable && (
             <div className="policy-version-row">
               <label className="agent-prompt-label" htmlFor="policy-version">New version</label>
-              <input id="policy-version" className="policy-input" value={draft.version} maxLength={64} disabled={busy}
+              <input id="policy-version" aria-invalid={taken === draft.version} aria-describedby={taken === draft.version ? 'policy-name-error' : undefined} className="policy-input" value={draft.version} maxLength={64} disabled={busy}
                 onChange={(event) => updateDraft({ ...draft, version: event.target.value })} />
+              {taken === draft.version && <span id="policy-name-error">Choose a new version name.</span>}
             </div>
           )}
           <div className="policy-action-list">
