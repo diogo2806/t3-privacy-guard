@@ -91,6 +91,7 @@ public class SystemStatusService {
             enterpriseIntegrationState,
             enterpriseIntegrationDiagnosticCode,
             enterpriseIntegrationReady,
+            enterpriseIntegration.map(EnterpriseIntegrationReadiness::readyActions).orElse(null),
             remediationCredential.isConfigured(),
             enterpriseIntegration.map(EnterpriseIntegrationReadiness::executionConfigured).orElse(null),
             enterpriseIntegration.map(EnterpriseIntegrationReadiness::verificationConfigured).orElse(null),
@@ -159,11 +160,12 @@ public class SystemStatusService {
         if (protectedRemediationReady) {
             String missing = readiness.map(SystemStatusService::missingConfiguration).orElse(null);
             if (missing != null) return missing;
+            if ("UNKNOWN".equals(integrationState)) return "External readiness could not be confirmed.";
             if ("MISMATCH".equals(integrationState)) {
-                return "Guard runtime is ready, but the active policy does not allow the configured security endpoint; remediation cannot be executed.";
+                return "Guard runtime is ready, but the active policy does not allow the configured security endpoint; check readiness by action.";
             }
             if ("INCOMPLETE".equals(integrationState)) {
-                return "Guard runtime is ready, but the external integration is incomplete; remediation cannot be executed.";
+                return "Guard runtime is ready, but the external integration is incomplete; check readiness by action.";
             }
             return "Guard runtime controls are ready: policy evaluation, protected execution and independent verification are available.";
         }
@@ -182,13 +184,13 @@ public class SystemStatusService {
             return "Guard runtime cannot write to its data directory (activity log, replay protection and policy versions); nothing can be executed.";
         }
         if (!readiness.endpointConfigurationValid()) {
-            return "Policy evaluation is ready, but the security endpoint addresses are missing or invalid; remediation cannot be executed.";
+            return "Policy evaluation is ready, but the security endpoint addresses are missing or invalid; check readiness by action.";
         }
         if (!readiness.securityApiKeyConfigured()) {
-            return "Policy evaluation is ready, but the security endpoint key is not configured; remediation cannot be executed.";
+            return "Policy evaluation is ready, but the security endpoint key is not configured; check readiness by action.";
         }
         if (!readiness.verifiedEmailConfigured()) {
-            return "Policy evaluation and credential revocation are ready, but the verified e-mail is not configured; notifications cannot be sent.";
+            return "The verified e-mail is not configured. Notifications cannot be sent. Check readiness by action.";
         }
         return null;
     }
@@ -220,6 +222,7 @@ public class SystemStatusService {
         String enterpriseIntegrationState,
         String enterpriseIntegrationDiagnosticCode,
         boolean enterpriseIntegrationReady,
+        List<String> enterpriseReadyActions,
         boolean firstPartyRemediationAdapterConfigured,
         Boolean enterpriseExecutionConfigured,
         Boolean enterpriseVerificationConfigured,

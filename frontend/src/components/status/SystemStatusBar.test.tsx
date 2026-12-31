@@ -59,10 +59,10 @@ describe('SystemStatusBar', () => {
     expect(screen.getByText('Executor effective Guard runtime access')).toBeInTheDocument();
     expect(screen.getByText('Proposal evaluation')).toBeInTheDocument();
     expect(screen.getByText('Protected remediation')).toBeInTheDocument();
-    expect(screen.getByText('Guard runtime controls ready')).toBeInTheDocument();
+    expect(screen.getByText('Runtime access granted')).toBeInTheDocument();
     expect(screen.getByText(/Guard runtime confirmed the exact function grants/)).toBeInTheDocument();
-    expect(screen.getByText('Ready · evaluate only')).toBeInTheDocument();
-    expect(screen.getByText('Ready · execute + verify')).toBeInTheDocument();
+    expect(screen.getByText('Access granted · evaluate only')).toBeInTheDocument();
+    expect(screen.getByText('Access granted · execute + verify')).toBeInTheDocument();
     expect(screen.getAllByText('Granted')).toHaveLength(2);
     expect(screen.getAllByText('Confirmed')).toHaveLength(2);
     // Internal identifiers of the tenant and of the callers are not operator information and are not printed.
@@ -83,13 +83,13 @@ describe('SystemStatusBar', () => {
     render(<SystemStatusBar status={{ ...READY_STATUS, protectedRemediationReady: false, executorDelegationEffectiveState: 'DENIED' }} loading={false} onRefresh={vi.fn()} />);
     expect(screen.getByText('Evaluation ready · execution blocked')).toHaveClass('status-pill-pending');
     expect(screen.getByText('Denied')).toHaveClass('status-pill-off');
-    expect(screen.queryByText('Guard runtime controls ready')).not.toBeInTheDocument();
+    expect(screen.queryByText('Runtime access granted')).not.toBeInTheDocument();
   });
 
   it('fails closed when Proposal effective access is denied', () => {
     render(<SystemStatusBar status={{ ...READY_STATUS, evaluationReady: false, protectedRemediationReady: false, delegationEffectiveState: 'DENIED' }} loading={false} onRefresh={vi.fn()} />);
     expect(screen.getAllByText('Denied').length).toBeGreaterThan(0);
-    expect(screen.queryByText('Guard runtime controls ready')).not.toBeInTheDocument();
+    expect(screen.queryByText('Runtime access granted')).not.toBeInTheDocument();
   });
 
   it('fails closed with the runtime name when Proposal effective verdict is unknown', () => {
@@ -97,13 +97,13 @@ describe('SystemStatusBar', () => {
     expect(screen.getAllByText('Unknown').length).toBeGreaterThan(0);
     expect(screen.getByText('Guard runtime controls incomplete')).toBeInTheDocument();
     expect(screen.getByText(/One or more Guard runtime controls are unavailable or denied/)).toBeInTheDocument();
-    expect(screen.queryByText('Guard runtime controls ready')).not.toBeInTheDocument();
+    expect(screen.queryByText('Runtime access granted')).not.toBeInTheDocument();
   });
 
   it('shows a function that is not granted in words, with nothing checked', () => {
     render(<SystemStatusBar status={{ ...READY_STATUS, evaluationReady: false, protectedRemediationReady: false, delegationMemberState: 'NOT_GRANTED', delegationEffectiveState: 'DENIED', delegatedFunctions: [], delegationCheckedFunctions: [], message: 'Proposal function is not granted.' }} loading={false} onRefresh={vi.fn()} />);
     expect(screen.getByText('Not granted')).toHaveClass('status-pill-off');
     expect(screen.getAllByText('Not checked').length).toBeGreaterThanOrEqual(1);
-    expect(screen.queryByText('Guard runtime controls ready')).not.toBeInTheDocument();
+    expect(screen.queryByText('Runtime access granted')).not.toBeInTheDocument();
   });
 });

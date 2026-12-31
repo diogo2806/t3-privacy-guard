@@ -115,6 +115,7 @@ export interface SystemStatus {
   enterpriseIntegrationState: EnterpriseIntegrationState;
   enterpriseIntegrationDiagnosticCode?: EnterpriseIntegrationDiagnosticCode;
   enterpriseIntegrationReady: boolean;
+  enterpriseReadyActions?: string[] | null;
   firstPartyRemediationAdapterConfigured: boolean;
   enterpriseExecutionConfigured: boolean | null;
   enterpriseVerificationConfigured: boolean | null;

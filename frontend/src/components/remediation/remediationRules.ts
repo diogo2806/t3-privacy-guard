@@ -1,9 +1,18 @@
-import type { ActionProposal, PolicyDecision } from '../../services/privacyGuardApi';
+import type { ActionProposal, PolicyDecision, SystemStatus } from '../../services/privacyGuardApi';
 
 /**
  * Single source for "can this action be executed" and "is it authorized" on the dashboard.
  * It mirrors the protected execution contract enforced by the backend; the backend remains the authority.
  */
+
+/** Narrow the aggregate integration indicator to the selected protected action. Never grants authority. */
+export function forAction(status: SystemStatus | null, action: ActionProposal | null): SystemStatus | null {
+  if (!status || !action || !hasProtectedExecutor(action) || status.enterpriseReadyActions === undefined) return status;
+  const ready = status.enterpriseReadyActions?.includes(action.action) ?? false;
+  return { ...status, enterpriseIntegrationReady: ready,
+    enterpriseIntegrationState: ready ? 'READY' : status.enterpriseReadyActions === null ? 'UNKNOWN' :
+      status.enterpriseIntegrationState === 'READY' ? 'INCOMPLETE' : status.enterpriseIntegrationState };
+}
 
 /** Minimum trusted fields each protected executor needs. */
 const REQUIRED_FIELDS: Readonly<Record<string, readonly string[]>> = {

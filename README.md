@@ -210,6 +210,8 @@ the [EasyPanel guide](deploy/easypanel/README.md) walks through one concrete dep
 | `/actuator/prometheus` | `METRICS_TOKEN` | Metrics |
 | `/healthz` | open | Health of the frontend container alone |
 
+GET /api/system/status separates enterpriseCredentialConfigured from enterpriseReadyActions (null when unknown). Only private notification needs the verified profile.
+
 ## Repository
 
 | Path | Contents |
