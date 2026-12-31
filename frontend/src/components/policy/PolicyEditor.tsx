@@ -1,5 +1,5 @@
 import { FileClock, ListChecks, Plus, RefreshCw, RotateCcw, ShieldCheck, Trash2, Upload } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   PrivacyGuardApiError,
   privacyGuardApi,
@@ -19,6 +19,7 @@ import { diffPolicies, draftProblems, emptyDraftAction, fromDraft, suggestNextVe
 interface Props {
   /** POLICY_ADMIN may publish and roll back; other roles that reach this tab (AUDITOR) only read. */
   canEdit: boolean;
+  visible?: boolean;
   onSessionExpired: () => void;
 }
 
@@ -47,13 +48,17 @@ const OPERATION_LABEL: Record<PolicyHistoryEntry['operation'], string> = { seed:
 /** A change waiting for the operator's explicit confirmation. Both kinds replace the policy every new decision uses. */
 type PendingChange = { kind: 'publish' } | { kind: 'rollback'; version: string };
 
-export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
+export function PolicyEditor({ canEdit, visible = true, onSessionExpired }: Props) {
   const [view, setView] = useState<PolicyView | null>(null);
   const [history, setHistory] = useState<PolicyHistoryEntry[]>([]);
   const [draft, setDraft] = useState<PolicyDraft | null>(null);
   const [validation, setValidation] = useState<PolicyValidation | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [saving, setBusy] = useState(false);
+  const [stale, setStale] = useState(false);
+  const dirty = useRef(false);
+  const readGeneration = useRef(0);
+  const busy = saving || loading || stale;
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingChange, setPendingChange] = useState<PendingChange | null>(null);
@@ -65,6 +70,9 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
 
   /** Reads the active policy. With keepDraft the operator's unpublished rules stay; only the server state is replaced. */
   const load = useCallback(async ({ keepDraft = false }: { keepDraft?: boolean } = {}): Promise<boolean> => {
+    const request = ++readGeneration.current;
+    setPendingChange(null);
+    setValidation(null);
     setLoading(true);
     setError(null);
     try {
@@ -72,9 +80,11 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
       const active = current.document;
       const entries = current.managed ? await privacyGuardApi.policyHistory() : [];
       const used = entries.map(item => item.version);
+      if (request !== readGeneration.current) return false;
+      setStale(false);
       setView(current);
       setDraft((previous) => {
-        if (!active) return null;
+        if (!active) return keepDraft ? previous : null;
         if (!keepDraft || !previous) return toDraft(active, suggestNextVersion(active.version, used));
         // The version name must differ from the active one, which may have moved while the draft was open.
         return previous.version.trim() === active.version ? { ...previous, version: suggestNextVersion(active.version, used) } : previous;
@@ -84,14 +94,21 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
       setHistory(entries);
       return true;
     } catch (cause) {
+      if (request !== readGeneration.current) return false;
+      setStale(true);
       handleError(cause, 'The policy could not be loaded.');
       return false;
     } finally {
-      setLoading(false);
+      if (request === readGeneration.current) setLoading(false);
     }
   }, [handleError]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    setPendingChange(null);
+    setValidation(null);
+    if (visible) void load({ keepDraft: dirty.current });
+    return () => { readGeneration.current++; };
+  }, [visible, load]);
 
   const editable = Boolean(view && canEdit && view.managed && view.document);
   const candidate = useMemo<PolicyDocument | null>(() => (draft ? fromDraft(draft) : null), [draft]);
@@ -100,7 +117,7 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
   const known = [view?.version ?? '', ...history.map(item => item.version)];
   const problems = draft ? draftProblems(draft, known) : [];
 
-  const updateDraft = (next: PolicyDraft) => { setDraft(next); setValidation(null); setNotice(null); setPendingChange(null); };
+  const updateDraft = (next: PolicyDraft) => { dirty.current = true; setDraft(next); setValidation(null); setNotice(null); setPendingChange(null); };
   const updateAction = (key: string, patch: Partial<DraftAction>) => {
     if (!draft) return;
     updateDraft({ ...draft, actions: draft.actions.map((action) => (action.key === key ? { ...action, ...patch } : action)) });
@@ -140,6 +157,7 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
     setPendingChange(null);
     try {
       const change = await privacyGuardApi.publishPolicy(candidate, view.hash ?? null);
+      dirty.current = false;
       await load();
       setNotice(change.changed ? `Version ${change.version} is now the active policy.` : `Version ${change.version} was already active; nothing changed.`);
     } catch (cause) {
@@ -157,7 +175,7 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
     try {
       const change = await privacyGuardApi.rollbackPolicy(version, view.hash ?? null);
       // An unpublished draft survives a rollback; it is then compared against the version that became active.
-      await load({ keepDraft: changes.length > 0 });
+      await load({ keepDraft: dirty.current });
       setNotice(`Version ${change.version} is active again.`);
     } catch (cause) {
       if (!(await recoverFromConflict(cause, 'The policy changed before the rollback.'))) handleError(cause, 'The policy could not be rolled back.');
@@ -167,7 +185,7 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
   };
 
   const reload = async () => {
-    const keepDraft = changes.length > 0;
+    const keepDraft = dirty.current;
     setNotice(null);
     if (await load({ keepDraft }) && keepDraft) setNotice('Active policy read again. Your unpublished draft was kept; use Discard changes to drop it.');
   };
@@ -188,6 +206,7 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
   return (
     <div className="policy-editor">
       {error && <div className="feedback feedback-error" role="alert">{error}</div>}
+      {stale && <InlineNotice>Active policy unknown. These are the last loaded rules. Reload to resume editing.</InlineNotice>}
       {notice && <div className="feedback feedback-success" role="status">{notice}</div>}
 
       <Surface aria-labelledby="policy-current-title">
@@ -196,7 +215,7 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
           title="Active policy"
           titleId="policy-current-title"
           icon={<ShieldCheck aria-hidden="true" />}
-          trailing={<Button className="audit-refresh" onClick={() => void reload()} disabled={busy || loading}><RefreshCw aria-hidden="true" />Reload</Button>}
+          trailing={<Button className="audit-refresh" onClick={() => void reload()} disabled={saving || loading}><RefreshCw aria-hidden="true" />Reload</Button>}
         />
         <dl className="policy-identity">
           <div><dt>Version</dt><dd><code>{view.version ?? 'none'}</code></dd></div>
@@ -254,7 +273,12 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
               <p className="card-copy policy-list-hint">Use one box per field. Separate hosts with commas or new lines. Only ASCII A–Z are converted to lowercase.</p>
               <div className="agent-prompt-actions">
                 <Button onClick={() => updateDraft({ ...draft, actions: [...draft.actions, emptyDraftAction()] })} disabled={busy}><Plus aria-hidden="true" />Add action</Button>
-                <Button variant="ghost" onClick={() => view.document && updateDraft(toDraft(view.document, suggestNextVersion(view.document.version, known)))} disabled={busy}>Discard changes</Button>
+                <Button variant="ghost" onClick={() => {
+                  if (view.document) {
+                    updateDraft(toDraft(view.document, suggestNextVersion(view.document.version, known)));
+                    dirty.current = false;
+                  }
+                }} disabled={busy}>Discard changes</Button>
               </div>
 
               <div className="policy-review" aria-live="polite">

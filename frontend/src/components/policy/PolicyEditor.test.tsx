@@ -184,6 +184,21 @@ describe('PolicyEditor', () => {
     expect(publish.mock.calls[1]?.[1]).toBe(OTHER_HASH);
   });
 
+  it('preserves a version-only edit across tab changes and reload', async () => {
+    mockApi();
+    const props = { canEdit: true, onSessionExpired: vi.fn() };
+    const panel = render(<PolicyEditor {...props} />);
+    const version = await screen.findByLabelText('New version');
+    await userEvent.type(version, '-draft');
+    panel.rerender(<PolicyEditor {...props} visible={false} />);
+    panel.rerender(<PolicyEditor {...props} visible />);
+    await waitFor(() => expect(version).toBeEnabled());
+    expect(version).toHaveValue('v2-draft');
+    await userEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    await waitFor(() => expect(version).toBeEnabled());
+    expect(version).toHaveValue('v2-draft');
+  });
+
   it('hands an expired session back', async () => {
     vi.spyOn(privacyGuardApi, 'policy').mockRejectedValue(new PrivacyGuardApiError('expired', 401));
     const expired = vi.fn();

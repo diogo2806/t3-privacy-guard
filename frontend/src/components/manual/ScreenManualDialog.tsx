@@ -103,6 +103,7 @@ export function ScreenManualDialog() {
           </section>
           <section>
             <h3>Policy</h3>
+            <p>Switching tabs or using Reload keeps your edits in this session. Recheck the active policy and validate again. Discard changes resets the draft. Signing out or closing the page clears it.</p>
             <p>Choose an unused version name of up to 64 ASCII letters, digits or . _ : -. If the next number would exceed the limit, enter a shorter name. Older names may still be reserved outside the visible history.</p>
             <p>Review treats non-ASCII case changes as significant. Use lowercase ASCII letters in action names. After validation, review the normalized rules returned by Guard runtime.</p>
             <p>Use Add field and Remove field to edit individual names. Each box holds one literal field, including commas or line breaks. Separate destination hosts with commas or new lines.</p>

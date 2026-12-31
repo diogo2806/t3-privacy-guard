@@ -169,6 +169,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
   const canAnalyze = !roleBoundaryKnown || authorities.includes('ANALYST');
   const canReadPolicy = authorities.includes('POLICY_ADMIN') || authorities.includes('AUDITOR');
 
+  const [policyOpened, setPolicyOpened] = useState(false);
   const [view, setView] = useState<DashboardView>('demo');
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
   const [selectedScenarioId, setSelectedScenarioId] = useState(DEFAULT_ENTERPRISE_SCENARIO.id);
@@ -641,7 +642,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
 
   return (
     <>
-      <DashboardTabs active={view} onChange={setView} showPolicy={canReadPolicy} />
+      <DashboardTabs active={view} onChange={next => { if (next === 'policy') setPolicyOpened(true); setView(next); }} showPolicy={canReadPolicy} />
       <main>
         <DashboardFeedback error={error} notice={notice} onDismissError={() => setError(null)} onDismissNotice={() => setNotice(null)} />
 
@@ -726,7 +727,9 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
           </>
         )}
 
-        {view === 'policy' && canReadPolicy && <PolicyEditor canEdit={authorities.includes('POLICY_ADMIN')} onSessionExpired={onSessionExpired} />}
+        {policyOpened && canReadPolicy && <div hidden={view !== 'policy'}>
+          <PolicyEditor visible={view === 'policy'} canEdit={authorities.includes('POLICY_ADMIN')} onSessionExpired={onSessionExpired} />
+        </div>}
 
         {view === 'presentation' && !uncertain && (
           <ExecutiveDemoView
