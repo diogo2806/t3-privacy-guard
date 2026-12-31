@@ -146,6 +146,8 @@ Each allowed field is one literal value, including commas and embedded line brea
 
 The draft preview trims Unicode White_Space, folds ASCII A–Z only and uses the validated document when available. Action names retain their typed case for validation.
 
+The editor suggests an unused decimal suffix using exact integer arithmetic and the loaded history. Names are limited to 64 ASCII letters, digits or . _ : -. The server checks the full version store.
+
 ## Human governance
 
 Five application roles: `ANALYST` (incidents, agent analysis, proposals), `APPROVER` (authorizes remediation), `EXECUTOR` (executes and verifies), `AUDITOR` (read-only, including the policy) and `POLICY_ADMIN` (publishes and rolls back policy versions). With single sign-on (OpenID Connect: Entra ID, Okta, Keycloak...) the roles come from the provider's groups through `OIDC_ROLE_MAPPING`, MFA is the provider's, and local accounts can be switched off. With `ENTERPRISE_SOD_ENABLED=true` the account that authorized a remediation can never execute or verify it, whatever roles it holds; with local accounts each role is then a distinct account (the policy administrator is optional). Without it, a single operator account may hold all roles; the dashboard labels that mode as local/demo.
