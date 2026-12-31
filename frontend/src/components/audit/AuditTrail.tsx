@@ -39,7 +39,8 @@ function isLocalAuditEvidence(event: AuditEvent): event is LocalAuditEvidence {
 
 export function AuditTrail({ incidentId, events, onSessionExpired }: Props) {
   const auditVersion = events.at(-1)?.id ?? '';
-  const [evidence, setEvidence] = useState<AuditEvidence | null>(null);
+  const [snapshot, setEvidence] = useState<{ incidentId: string; auditVersion: string; result: AuditEvidence } | null>(null);
+  const evidence = snapshot && snapshot.incidentId === incidentId && snapshot.auditVersion === auditVersion ? snapshot.result : null;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Identifies the newest request; an answer to an older one (another incident, an earlier refresh) is ignored. */
@@ -48,22 +49,22 @@ export function AuditTrail({ incidentId, events, onSessionExpired }: Props) {
   const refresh = useCallback(async () => {
     const request = ++latestRequest.current;
     if (!incidentId) { setEvidence(null); setError(null); setLoading(false); return; }
+    setEvidence(null);
     setLoading(true); setError(null);
     try {
       const result = await privacyGuardApi.auditEvidence(incidentId);
-      if (latestRequest.current === request) setEvidence(result);
+      if (latestRequest.current === request) setEvidence({ incidentId, auditVersion, result });
     } catch (cause) {
       if (latestRequest.current !== request) return;
       if (cause instanceof PrivacyGuardApiError && cause.status === 401 && onSessionExpired) { onSessionExpired(); return; }
-      setError(cause instanceof Error ? cause.message : 'Audit evidence could not be loaded. Local events remain visible, but integrity and Guard runtime provenance were not verified.');
+      setEvidence(null);
+      setError((cause instanceof Error ? cause.message : 'Audit evidence could not be loaded.') + ' Local events remain visible. Integrity and runtime provenance are unconfirmed.');
     } finally {
       if (latestRequest.current === request) setLoading(false);
     }
-  }, [incidentId, onSessionExpired]);
+  }, [incidentId, auditVersion, onSessionExpired]);
 
-  // Evidence of the previous incident must not stay on screen while the next one loads.
-  useEffect(() => { setEvidence(null); setError(null); }, [incidentId]);
-  useEffect(() => { void refresh(); }, [refresh, auditVersion]);
+  useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => () => { latestRequest.current += 1; }, []);
 
   const runtimeAvailable = evidence?.provenance.runtimeAvailable ?? false;
