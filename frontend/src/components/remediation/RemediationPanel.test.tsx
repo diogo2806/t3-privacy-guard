@@ -53,6 +53,17 @@ function renderPanel(
   return onVerify;
 }
 
+it('checks an interrupted claim without submitting it again', async () => {
+  const check = vi.fn();
+  const send = vi.fn();
+  render(<RemediationPanel session={{ authenticated: true, username: 'other', authorities: ['EXECUTOR'] }}
+    action={action} decision={decision} execution={execution('EXECUTING', { operationId: null, httpCode: null })}
+    busy={false} onAuthorize={vi.fn()} onExecute={send} onVerify={check} />);
+  await userEvent.click(screen.getByRole('button', { name: 'Check execution status' }));
+  expect(check).toHaveBeenCalledOnce();
+  expect(send).not.toHaveBeenCalled();
+});
+
 function notificationAction(overrides: Partial<ActionProposal> = {}): ActionProposal {
   return {
     ...action,

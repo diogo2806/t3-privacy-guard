@@ -129,7 +129,7 @@ class IncidentWorkspaceServiceTest {
         );
         assertThat(workspace.incidents()).extracting(item -> item.nextRequiredAction()).containsExactly(
             "Execute protected remediation",
-            "Wait for execution reconciliation",
+            "Check execution status",
             "Review and verify external state",
             "Review failed execution"
         );
