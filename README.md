@@ -98,6 +98,8 @@ MCP exposes evaluation and read-back only. Human authorization and protected exe
 
 On an interrupted analysis in an existing incident, the dashboard reloads proposals, history, queue and impact without retrying inference. Verify the selected pending proposal before evaluating it.
 
+Scenario associations are scoped to the incident and proposal in the current session. Free-form additions do not inherit demo context. Late errors from a previous selection are ignored except for session expiry.
+
 ## Private data
 
 The application carries the logical reference `verified_email`, never the address:
