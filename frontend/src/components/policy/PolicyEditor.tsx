@@ -93,7 +93,8 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
 
   const editable = Boolean(view && canEdit && view.managed && view.document);
   const candidate = useMemo<PolicyDocument | null>(() => (draft ? fromDraft(draft) : null), [draft]);
-  const changes = useMemo(() => (view?.document && candidate ? diffPolicies(view.document, candidate) : []), [view, candidate]);
+  const preview = validation?.valid && validation.document ? validation.document : candidate;
+  const changes = useMemo(() => (view?.document && preview ? diffPolicies(view.document, preview) : []), [view, preview]);
   const problems = draft ? draftProblems(draft) : [];
 
   const updateDraft = (next: PolicyDraft) => { setDraft(next); setValidation(null); setNotice(null); setPendingChange(null); };
@@ -247,7 +248,7 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
           </div>
           {editable && (
             <>
-              <p className="card-copy policy-list-hint">Separate list values with commas or new lines. Guard runtime lowercases and sorts them.</p>
+              <p className="card-copy policy-list-hint">Use one box per field. Separate hosts with commas or new lines. Only ASCII A–Z are converted to lowercase.</p>
               <div className="agent-prompt-actions">
                 <Button onClick={() => updateDraft({ ...draft, actions: [...draft.actions, emptyDraftAction()] })} disabled={busy}><Plus aria-hidden="true" />Add action</Button>
                 <Button variant="ghost" onClick={() => view.document && updateDraft(toDraft(view.document))} disabled={busy}>Discard changes</Button>
