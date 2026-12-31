@@ -105,6 +105,19 @@ afterEach(() => {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
 });
 
+it('blocks execution on a failed read and retries using GET only', async () => {
+  const server = mockServer();
+  server.incidentWorkspace.mockResolvedValue(workspace(workspaceItem('i', 'Example', 'a')));
+  server.listActions.mockResolvedValue([action('a', 'i')]);
+  server.getRemediation.mockRejectedValueOnce(new PrivacyGuardApiError('Unavailable', 503));
+  const send = vi.spyOn(privacyGuardApi, 'executeRemediation');
+  render(<PrivacyGuardDashboard />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Reload action' }));
+  await waitFor(() => expect(screen.queryByText(/Execution status unavailable/)).not.toBeInTheDocument());
+  expect(server.getRemediation).toHaveBeenCalledTimes(2);
+  expect(send).not.toHaveBeenCalled();
+});
+
 describe('PrivacyGuardDashboard session', () => {
   it('reports a failed session check instead of offering sign-in, and recovers on retry', async () => {
     const server = mockServer();
