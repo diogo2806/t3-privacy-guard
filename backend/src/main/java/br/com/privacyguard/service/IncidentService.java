@@ -57,6 +57,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class IncidentService {
@@ -218,7 +220,7 @@ public class IncidentService {
 
     @Transactional
     public DecisionResponse evaluate(String incidentId, String actionId) {
-        ActionProposalEntity action = requireAction(incidentId, actionId);
+        ActionProposalEntity action = lockAction(incidentId, actionId);
         Optional<PolicyDecisionEntity> existing = decisions.findByActionProposalId(actionId);
         if (existing.isPresent()) {
             PolicyDecisionEntity persisted = existing.get();
@@ -252,7 +254,12 @@ public class IncidentService {
         ));
         action.markEvaluated();
         actions.save(action);
-        Metrics.counter("privacy_guard.decisions", "decision", entity.getDecision().name()).increment();
+        String outcome = entity.getDecision().name();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() {
+                Metrics.counter("privacy_guard.decisions", "decision", outcome).increment();
+            }
+        });
         String policyAudit = entity.getPolicyVersion() == null
             ? " with fail-closed policy metadata unavailable"
             : " under policy " + entity.getPolicyVersion();

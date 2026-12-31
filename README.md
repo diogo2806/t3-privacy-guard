@@ -136,6 +136,8 @@ Current vocabulary:
 | `isolate-account` | `incident-remediation` | `incident_id`, `account_id`, `reason` | none | evaluation only |
 | `create-incident` | `incident-recording` | `incident_id`, `severity`, `summary`, `source` | none | evaluation only |
 
+Concurrent evaluations of one proposal return the same stored decision. Only the first committed decision increments the decision counter.
+
 ## Human governance
 
 Five application roles: `ANALYST` (incidents, agent analysis, proposals), `APPROVER` (authorizes remediation), `EXECUTOR` (executes and verifies), `AUDITOR` (read-only, including the policy) and `POLICY_ADMIN` (publishes and rolls back policy versions). With single sign-on (OpenID Connect: Entra ID, Okta, Keycloak...) the roles come from the provider's groups through `OIDC_ROLE_MAPPING`, MFA is the provider's, and local accounts can be switched off. With `ENTERPRISE_SOD_ENABLED=true` the account that authorized a remediation can never execute or verify it, whatever roles it holds; with local accounts each role is then a distinct account (the policy administrator is optional). Without it, a single operator account may hold all roles; the dashboard labels that mode as local/demo.
