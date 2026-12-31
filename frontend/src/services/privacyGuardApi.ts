@@ -153,6 +153,7 @@ export interface PolicyActionRule {
   requires_human_authorization: boolean;
 }
 export interface PolicyDocument { version: string; actions: Record<string, PolicyActionRule>; }
+export interface PolicyVersion { version: string; hash: string; document: PolicyDocument; }
 export interface PolicyView {
   /** True when the server keeps policy versions in a policy directory; false when the policy is a single read-only file. */
   managed: boolean;
@@ -312,6 +313,7 @@ export const privacyGuardApi = {
   history: (incidentId: string) => api<AuditEvent[]>(`/api/incidents/${encodeURIComponent(incidentId)}/history`),
   auditEvidence: (incidentId: string, limit = 100, beforeSeq?: number) => api<AuditEvidence>(`/api/incidents/${encodeURIComponent(incidentId)}/audit-evidence?limit=${encodeURIComponent(String(limit))}${beforeSeq == null ? '' : '&beforeSeq=' + encodeURIComponent(String(beforeSeq))}`),
   policy: () => api<PolicyView>('/api/policy'),
+  policyVersion: (version: string) => api<PolicyVersion>(`/api/policy/versions/${encodeURIComponent(version)}`),
   policyHistory: (limit = 50) => api<PolicyHistoryEntry[]>(`/api/policy/history?limit=${encodeURIComponent(String(limit))}`),
   validatePolicy: (document: PolicyDocument) => api<PolicyValidation>('/api/policy/validate', { method: 'POST', body: JSON.stringify({ document }) }),
   publishPolicy: (document: PolicyDocument, expectedCurrentHash: string | null) => api<PolicyChange>('/api/policy/publish', { method: 'POST', body: JSON.stringify({ document, expectedCurrentHash }) }),
