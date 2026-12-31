@@ -198,6 +198,8 @@ A successful full workspace refresh removes an expired selection and its detail 
 
 Application and External describe incident origin only. The AGENT_PROPOSAL trace stage is displayed as Action proposal for both manual and agent requests. Only the provider response identifies an AI result.
 
+Hashes and readable payload values longer than 120 characters can be expanded by keyboard, pointer or touch. The closed preview retains the original abbreviation. Internal identifiers remain masked.
+
 ## Running
 
 With Docker (two containers, backend and frontend):
