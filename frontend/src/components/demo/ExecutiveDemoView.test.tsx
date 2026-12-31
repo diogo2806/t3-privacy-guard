@@ -161,7 +161,8 @@ describe('ExecutiveDemoView', () => {
       remediationExecution: execution('COMPLETED'),
     });
 
-    expect(screen.getByTestId('executive-observed-outcome')).toHaveTextContent('VERIFIED EXTERNAL STATE: DELIVERED');
+    expect(screen.getByTestId('executive-observed-outcome')).toHaveTextContent('VERIFIED ENDPOINT STATE: DELIVERED');
+    expect(screen.getByText(/The built-in simulator records a result without changing external systems/)).toBeInTheDocument();
   });
 
   it('does not borrow a catalog scenario when none is tied to the state on screen', () => {
@@ -198,7 +199,7 @@ describe('ExecutiveDemoView', () => {
     ['PENDING_VERIFICATION', 'ACCEPTED / NOT VERIFIED', 'PENDING'],
     ['UNVERIFIED', 'UNVERIFIED — COMPLETION NOT CLAIMED', 'UNVERIFIED'],
     ['FAILED', 'FAILED — NO VERIFIED OUTCOME', 'UNVERIFIED'],
-    ['COMPLETED', 'VERIFIED EXTERNAL STATE: REVOKED', 'VERIFIED'],
+    ['COMPLETED', 'VERIFIED ENDPOINT STATE: REVOKED', 'VERIFIED'],
   ] as const)('keeps remediation state %s semantically distinct', (state, outcome, verification) => {
     renderExecutive({
       selectedAction: { ...baseAction, host: 'security.example', status: 'REMEDIATION_AUTHORIZED', remediationAuthorizedBy: 'ops', remediationAuthorizedAt: '2026-10-01T12:01:00Z' },

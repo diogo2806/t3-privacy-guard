@@ -1,3 +1,4 @@
+import { EndpointScope } from './EndpointScope';
 import { CheckCircle2, CircleAlert, Clock3, LockKeyhole, PlayCircle, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { ActionProposal, OperatorSession, PolicyDecision, RemediationExecution } from '../../services/privacyGuardApi';
 import { readableReference } from '../../shared/identifiers';
@@ -160,16 +161,17 @@ export function RemediationPanel({ session = null, action, decision, execution, 
         <div className="remediation-state-panel" role="region" aria-label="Remediation execution and verification status">
           <div><span>Authorization</span><strong>{authorizationState}</strong></div>
           <div><span>Execution</span><strong>{state.execution}</strong></div>
-          <div><span>Expected state</span><strong>{expectedState}</strong></div>
+          <div><span>Expected endpoint state</span><strong>{expectedState}</strong></div>
           <div><span>Verification</span><strong>{state.verification}</strong></div>
           <div><span>Final state</span><strong>{state.final}</strong></div>
         </div>
       )}
 
-      {hasVerifiedExecutor && execution?.state === 'PENDING_VERIFICATION' && <div className="inline-notice remediation-status-message"><Clock3 aria-hidden="true" /><span>The one-time proof passed the protected Guard runtime execution boundary and the side effect was accepted, but completion still depends on independent verification of {expectedState}.</span></div>}
+      {hasVerifiedExecutor && execution?.state === 'PENDING_VERIFICATION' && <div className="inline-notice remediation-status-message"><Clock3 aria-hidden="true" /><span>The one-time proof passed the protected Guard runtime execution boundary and the endpoint accepted the request, but completion still depends on independent verification of {expectedState}.</span></div>}
       {hasVerifiedExecutor && execution?.state === 'UNVERIFIED' && <div className="inline-notice remediation-status-message"><CircleAlert aria-hidden="true" /><span>{unprovenExplanation(execution.failureCode)} <FailureCode code={execution.failureCode} /></span></div>}
       {hasVerifiedExecutor && execution?.state === 'FAILED' && <div className="feedback feedback-error remediation-status-message" role="alert"><CircleAlert aria-hidden="true" /><span>{refusalExplanation(execution.failureCode)} <FailureCode code={execution.failureCode} /></span></div>}
-      {hasVerifiedExecutor && execution?.state === 'COMPLETED' && <div className="success-state"><CheckCircle2 aria-hidden="true" /><span>{isPrivateNotification ? 'Independent read-back verified DELIVERED and confirmed private-recipient resolution inside Guard runtime. The plaintext recipient was not returned to the application.' : 'Independent read-back verified REVOKED. This remediation is now COMPLETED.'}</span></div>}
+      {hasVerifiedExecutor && execution && <EndpointScope />}
+      {hasVerifiedExecutor && execution?.state === 'COMPLETED' && <div className="success-state"><CheckCircle2 aria-hidden="true" /><span>{isPrivateNotification ? 'Independent endpoint read-back verified DELIVERED and confirmed private-recipient resolution inside Guard runtime. The plaintext recipient was not returned to the application.' : 'Independent endpoint read-back verified REVOKED. This remediation is now COMPLETED.'}</span></div>}
 
       {execution?.state === 'EXECUTING' && <InlineNotice>Checking status does not resend this action. If the outcome remains unknown, review the activity with an operator.</InlineNotice>}
       {canVerify && <Button onClick={onVerify} disabled={busy}><RefreshCw aria-hidden="true" />{execution?.state === 'EXECUTING' ? 'Check execution status' : 'Verify external state'}</Button>}

@@ -1,3 +1,4 @@
+import { EndpointScope } from '../remediation/EndpointScope';
 import {
   ArrowRight,
   BadgeCheck,
@@ -61,7 +62,7 @@ function readiness(status: SystemStatus | null, statusLoading: boolean) {
 }
 
 function observedOutcome(action: ActionProposal | null, decision: PolicyDecision | null, execution: RemediationExecution | null): string {
-  if (execution?.state === 'COMPLETED') return action?.action === 'revoke-credential' ? 'VERIFIED EXTERNAL STATE: REVOKED' : action?.action === 'notify-security' ? 'VERIFIED EXTERNAL STATE: DELIVERED' : 'VERIFIED EXTERNAL STATE';
+  if (execution?.state === 'COMPLETED') return action?.action === 'revoke-credential' ? 'VERIFIED ENDPOINT STATE: REVOKED' : action?.action === 'notify-security' ? 'VERIFIED ENDPOINT STATE: DELIVERED' : 'VERIFIED ENDPOINT STATE';
   if (execution?.state === 'PENDING_VERIFICATION') return 'ACCEPTED / NOT VERIFIED';
   if (execution?.state === 'UNVERIFIED') return 'UNVERIFIED — COMPLETION NOT CLAIMED';
   if (execution?.state === 'FAILED') return 'FAILED — NO VERIFIED OUTCOME';
@@ -116,7 +117,7 @@ function trustPath(action: ActionProposal | null, decision: PolicyDecision | nul
     { label: 'Guard runtime policy', state: decision?.decision ?? 'WAITING', detail: decision ? decision.reasonCode : 'No Guard runtime decision observed yet.', tone: policyTone, icon: ShieldCheck },
     { label: 'Human', state: humanState, detail: humanDetail, tone: humanTone, icon: UserCheck },
     { label: 'Executor', state: executorState, detail: executorState === 'NOT EXECUTED' ? 'Protected egress did not run.' : executorState === 'NOT STARTED' ? 'Authorized, but protected execution has not started.' : executorState === 'FAILED' ? refusalExplanation(execution?.failureCode) : 'State comes from the remediation execution record.', tone: executorTone, icon: ServerCog },
-    { label: 'Verify', state: verifyState, detail: verifyState === 'VERIFIED' ? 'Independent read-back confirmed the expected external state.' : verifyState === 'NOT VERIFIED YET' ? 'Authorization exists, but no independently verified completion has been observed.' : 'No verified completion is claimed unless read-back succeeds.', tone: verifyTone, icon: BadgeCheck },
+    { label: 'Verify', state: verifyState, detail: verifyState === 'VERIFIED' ? 'Independent read-back confirmed the expected endpoint record.' : verifyState === 'NOT VERIFIED YET' ? 'Authorization exists, but no independently verified completion has been observed.' : 'No verified completion is claimed unless read-back succeeds.', tone: verifyTone, icon: BadgeCheck },
   ];
 }
 
@@ -197,6 +198,7 @@ export function ExecutiveDemoView({
         <section className="executive-demo-block" aria-labelledby="executive-outcome-title">
           <div className="executive-demo-block-title"><BadgeCheck aria-hidden="true" /><h3 id="executive-outcome-title">Observed outcome</h3></div>
           <strong className="executive-demo-outcome" data-testid="executive-observed-outcome">{outcome}</strong>
+          {remediationExecution && <EndpointScope />}
           <dl className="executive-demo-inline-facts">
             <div><dt>Decision</dt><dd>{policyDecision?.decision ?? 'NOT OBSERVED'}</dd></div>
             <div><dt>Time to decision</dt><dd>{decisionTime}</dd></div>

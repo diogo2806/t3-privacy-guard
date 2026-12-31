@@ -77,7 +77,7 @@ describe('BusinessOutcomeSummary', () => {
     expectValue('Requested destination', 'Not yet observed');
     expectValue('Human authorization', 'Not yet observed');
     expectValue('Approved destination', 'Not yet observed');
-    expectValue('External action', 'Not yet observed');
+    expectValue('Endpoint request', 'Not yet observed');
     expectValue('Verification attempts', 'Not yet observed');
     expect(section('Authorized response').getByText('NOT VERIFIED')).toBeInTheDocument();
   });
@@ -125,8 +125,8 @@ describe('BusinessOutcomeSummary', () => {
   it('shows verified revocation state and measured duration only after COMPLETED', () => {
     const remediated = { ...SAFE_ACTION, status: 'REMEDIATED' as const, remediationAuthorizedBy: 'ops-reviewer', remediationAuthorizedAt: '2026-09-13T15:00:01.500Z' };
     renderSummary({ incident: INCIDENT, selectedAction: remediated, decision: policyDecision(remediated, 'ALLOW'), remediationExecution: execution(remediated, 'COMPLETED', '2026-09-13T15:00:05.900Z'), agentAnalysis: analysis('DENY') });
-    expect(screen.getByRole('heading', { name: 'Credential compromise contained' })).toBeInTheDocument();
-    expect(section('Authorized response').getByText('REVOKED — VERIFIED')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Endpoint reports credential revocation' })).toBeInTheDocument();
+    expect(section('Authorized response').getByText('REVOKED — ENDPOINT VERIFIED')).toBeInTheDocument();
     expect(section('Authorized response').getByText('4.9 s')).toBeInTheDocument();
   });
 
@@ -143,9 +143,9 @@ describe('BusinessOutcomeSummary', () => {
   it('shows DELIVERED VERIFIED only after completed notification read-back', () => {
     const remediated = { ...NOTIFY_ACTION, status: 'REMEDIATED' as const, remediationAuthorizedBy: 'ops-reviewer', remediationAuthorizedAt: '2026-09-13T15:00:01.500Z' };
     renderSummary({ incident: INCIDENT, selectedAction: remediated, decision: policyDecision(remediated, 'ALLOW'), remediationExecution: execution(remediated, 'COMPLETED', '2026-09-13T15:00:05.850Z') });
-    expect(screen.getByRole('heading', { name: 'Security notification delivered' })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(/verified delivery and private recipient resolution/i);
-    expect(section('Authorized response').getByText('DELIVERED — VERIFIED')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Endpoint reports notification delivery' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/verified the endpoint delivery record and private recipient resolution/i);
+    expect(section('Authorized response').getByText('DELIVERED — ENDPOINT VERIFIED')).toBeInTheDocument();
   });
 
   it('does not estimate time to verified outcome when completedAt is absent', () => {

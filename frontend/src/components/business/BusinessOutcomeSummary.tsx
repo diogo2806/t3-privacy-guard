@@ -1,3 +1,4 @@
+import { EndpointScope } from '../remediation/EndpointScope';
 import { BriefcaseBusiness, CheckCircle2, CircleAlert, Clock3, ShieldCheck } from 'lucide-react';
 import type { ActionProposal, AgentAnalysis, Incident, PolicyDecision, RemediationExecution } from '../../services/privacyGuardApi';
 import { refusalExplanation } from '../remediation/failureCodes';
@@ -79,8 +80,8 @@ function externalAction(action: ActionProposal | null, execution: RemediationExe
 
 function verifiedFinalState(action: ActionProposal | null, execution: RemediationExecution | null): string {
   if (execution?.state !== 'COMPLETED') return 'NOT VERIFIED';
-  if (action?.action === 'revoke-credential') return 'REVOKED — VERIFIED';
-  if (action?.action === 'notify-security') return 'DELIVERED — VERIFIED';
+  if (action?.action === 'revoke-credential') return 'REVOKED — ENDPOINT VERIFIED';
+  if (action?.action === 'notify-security') return 'DELIVERED — ENDPOINT VERIFIED';
   return 'VERIFIED';
 }
 
@@ -92,10 +93,10 @@ function currentResult(
 ): string {
   if (execution?.state === 'COMPLETED') {
     return responseAction?.action === 'notify-security'
-      ? 'Independent read-back verified delivery and private recipient resolution.'
-      : 'Independent read-back verified the expected external state.';
+      ? 'Independent read-back verified the endpoint delivery record and private recipient resolution.'
+      : 'Independent read-back verified the endpoint revocation record.';
   }
-  if (execution?.state === 'PENDING_VERIFICATION') return 'External action accepted. Completion is not yet verified.';
+  if (execution?.state === 'PENDING_VERIFICATION') return 'Endpoint request accepted. Completion is not yet verified.';
   if (execution?.state === 'UNVERIFIED') return 'The external outcome remains unverified. No successful remediation is claimed.';
   if (execution?.state === 'FAILED') return refusalExplanation(execution.failureCode);
   if (execution?.state === 'EXECUTING') return 'Protected execution is in progress. No final outcome is claimed yet.';
@@ -132,7 +133,7 @@ function policyDestination(action: ActionProposal | null, decision: PolicyDecisi
 }
 
 function completedTitle(action: ActionProposal | null): string {
-  return action?.action === 'notify-security' ? 'Security notification delivered' : 'Credential compromise contained';
+  return action?.action === 'notify-security' ? 'Endpoint reports notification delivery' : 'Endpoint reports credential revocation';
 }
 
 export function BusinessOutcomeSummary({ scenario, incident, selectedAction, decision, remediationExecution, agentAnalysis }: Props) {
@@ -159,6 +160,7 @@ export function BusinessOutcomeSummary({ scenario, incident, selectedAction, dec
         tone={successful ? 'success' : unresolved ? 'danger' : 'default'}
       />
       <p className="business-outcome-current" role="status">{outcomeText}</p>
+      {remediationExecution && <EndpointScope />}
 
       {scenario ? (
         <dl className="business-context-grid">

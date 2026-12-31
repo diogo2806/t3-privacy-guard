@@ -159,8 +159,8 @@ function analysisNotice(result: AgentAnalysis, addedToOpenIncident: boolean): st
 }
 
 function executionNotice(result: RemediationExecution): string {
-  if (result.state === 'COMPLETED') return 'Independent read-back verified the expected external state. Remediation is COMPLETED.';
-  if (result.state === 'PENDING_VERIFICATION') return 'External execution was accepted. Completion is still pending independent verification.';
+  if (result.state === 'COMPLETED') return 'Independent read-back confirmed the state recorded by the endpoint. Remediation is COMPLETED.';
+  if (result.state === 'PENDING_VERIFICATION') return 'The endpoint accepted the request. Completion is still pending independent verification.';
   if (result.state === 'UNVERIFIED') return 'The external outcome is unverified. No automatic re-execution will occur; use Verify external state when it is offered.';
   if (result.state === 'FAILED') return refusalExplanation(result.failureCode);
   return 'Execution has been claimed and is in progress. A retry will reconcile this claim instead of sending a second side effect.';

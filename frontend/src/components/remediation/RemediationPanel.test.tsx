@@ -159,7 +159,7 @@ describe('RemediationPanel', () => {
 
   it('blocks authorization and execution when a supported action has no approved destination', () => {
     renderPanel(null, vi.fn(), { ...action, host: null, status: 'EVALUATED', remediationAuthorizedBy: null, remediationAuthorizedAt: null });
-    expect(screen.getByText('MISSING — BLOCKED')).toBeInTheDocument();
+    expect(screen.queryByText('Approved destination')).not.toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(/no approved destination/i);
     expect(screen.queryByRole('button', { name: /Authorize credential revocation/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Execute protected credential revocation/i })).not.toBeInTheDocument();
@@ -301,7 +301,8 @@ describe('RemediationPanel', () => {
     renderPanel(execution('COMPLETED', { completedAt: '2026-09-12T18:00:03Z' }));
     expect(screen.getAllByText('VERIFIED').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('COMPLETED')).toBeInTheDocument();
-    expect(screen.getByText(/Independent read-back verified REVOKED/i)).toBeInTheDocument();
+    expect(screen.getByText(/The built-in simulator records a result without changing external systems/)).toBeInTheDocument();
+    expect(screen.getByText(/Independent endpoint read-back verified REVOKED/i)).toBeInTheDocument();
   });
 
   it('does not offer authorization or execution for actions without a verified completion contract', () => {
