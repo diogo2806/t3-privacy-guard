@@ -144,6 +144,8 @@ Five application roles: `ANALYST` (incidents, agent analysis, proposals), `APPRO
 
 Concurrent approvals of the same proposal are serialized. The first approval binds the operator and timestamp. Repeating it as that operator returns the recorded approval without a second audit event. A different approver gets HTTP 409.
 
+The dashboard withholds execution controls and outcome summaries until a status read succeeds or a missing execution is confirmed against an active proposal. Reload action performs reads only.
+
 ## Audit
 
 - **App:** every audit event is chained per incident with HMAC-SHA-256 (`AUDIT_INTEGRITY_KEY`), with an authenticated chain head, so edits, insertions, reordering and tail deletion in the database are detected. This is tamper-evident, not tamper-proof: someone holding both the database and the key can forge it.

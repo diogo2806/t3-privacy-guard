@@ -16,6 +16,7 @@ import {
   type RemediationExecution,
   type SystemStatus,
 } from '../../services/privacyGuardApi';
+import { Button } from '../ui/Button';
 import { ActionProposalPanel } from '../actions/ActionProposalPanel';
 import { AgentPromptPanel } from '../agent/AgentPromptPanel';
 import { AgentProposalPanel } from '../agent/AgentProposalPanel';
@@ -177,6 +178,8 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
   const [selectedAction, setSelectedAction] = useState<ActionProposal | null>(null);
   const [decision, setDecision] = useState<PolicyDecision | null>(null);
   const [agentAnalysis, setAgentAnalysis] = useState<AgentAnalysis | null>(null);
+  const [executionRead, setExecutionRead] = useState<'loading' | 'absent' | 'loaded' | 'error'>('loading');
+  const lastExecution = useRef<RemediationExecution | null>(null);
   const [remediationExecution, setRemediationExecution] = useState<RemediationExecution | null>(null);
   const [executionTrace, setExecutionTrace] = useState<ExecutionTraceEvent[]>([]);
   const [history, setHistory] = useState<AuditEvent[]>([]);
@@ -223,7 +226,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
     setSelectedAction(null);
     setDecision(null);
     setAgentAnalysis(null);
-    setRemediationExecution(null);
+    setRemediationExecution(null); setExecutionRead('loading');
     setExecutionTrace([]);
     setHistory([]);
   }, []);
@@ -297,6 +300,51 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
     }
   }, [isCurrentSelection, onSessionExpired]);
 
+  const readExecution = useCallback(async (current: Incident, action: ActionProposal, generation: number) => {
+    setExecutionRead('loading');
+    try {
+      const result = await privacyGuardApi.getRemediation(current.id, action.id);
+      if (!isCurrentSelection(generation)) return;
+      if (result.incidentId !== current.id || result.actionId !== action.id ||
+        !['EXECUTING', 'PENDING_VERIFICATION', 'COMPLETED', 'UNVERIFIED', 'FAILED'].includes(result.state)) {
+        setExecutionRead('error');
+        return;
+      }
+      lastExecution.current = result;
+      setRemediationExecution(result);
+      setExecutionRead('loaded');
+    } catch (cause) {
+      if (hasStatus(cause, 401)) { onSessionExpired(); return; }
+      if (!isCurrentSelection(generation)) return;
+      if (hasStatus(cause, 404)) {
+        try {
+          const active = await privacyGuardApi.listActions(current.id);
+          if (!isCurrentSelection(generation)) return;
+          if (active.some(item => item.id === action.id && item.incidentId === current.id) &&
+              lastExecution.current?.actionId !== action.id && action.status !== 'REMEDIATED') {
+            setRemediationExecution(null);
+            setExecutionRead('absent');
+            return;
+          }
+        } catch (check) {
+          if (hasStatus(check, 401)) { onSessionExpired(); return; }
+          if (!isCurrentSelection(generation)) return;
+          if (hasStatus(check, 404)) {
+            selectionGeneration.current++;
+            clearIncidentRuntime();
+            setIncidentDetailLoading(false);
+            setSelectedWorkspaceIncidentId(null);
+            setIncidentScenarioId(null);
+            setNotice('This incident is no longer active.');
+            await refreshWorkspace();
+            return;
+          }
+        }
+      }
+      setExecutionRead('error');
+    }
+  }, [clearIncidentRuntime, isCurrentSelection, onSessionExpired, refreshWorkspace]);
+
   const loadActionState = useCallback(async (currentIncident: Incident, action: ActionProposal, generation?: number) => {
     const loadDecision = action.status === 'PENDING'
       // A pending proposal has not been evaluated, so there is no decision to ask for.
@@ -304,10 +352,10 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
       : loadOptional('The policy decision', () => privacyGuardApi.getDecision(currentIncident.id, action.id), setDecision, generation);
     await Promise.all([
       loadDecision,
-      loadOptional('The remediation state', () => privacyGuardApi.getRemediation(currentIncident.id, action.id), setRemediationExecution, generation),
+      readExecution(currentIncident, action, generation ?? selectionGeneration.current),
       loadOptional('The execution trace', () => privacyGuardApi.executionTrace(currentIncident.id, action.id), (events) => setExecutionTrace(events ?? []), generation),
     ]);
-  }, [isCurrentSelection, loadOptional]);
+  }, [isCurrentSelection, loadOptional, readExecution]);
 
   const refreshIncident = useCallback(async (currentIncident: Incident, preferredActionId?: string, generation?: number) => {
     const [currentActions, currentHistory] = await Promise.all([privacyGuardApi.listActions(currentIncident.id), privacyGuardApi.history(currentIncident.id)]);
@@ -316,7 +364,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
     const selected = currentActions.find((item) => item.id === preferredActionId) ?? currentActions.at(-1) ?? null;
     setSelectedAction(selected);
     if (selected) await loadActionState(currentIncident, selected, generation);
-    else { setDecision(null); setRemediationExecution(null); setExecutionTrace([]); }
+    else { setDecision(null); setRemediationExecution(null); setExecutionRead('loading'); setExecutionTrace([]); }
   }, [isCurrentSelection, loadActionState]);
 
   const removeWorkspaceIncident = useCallback((incidentId: string) => {
@@ -403,7 +451,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
   };
 
   const showAnalysis = async (result: AgentAnalysis, generation: number, addedToOpenIncident: boolean) => {
-    setAgentAnalysis(result); setRemediationExecution(null); setExecutionTrace([]);
+    setAgentAnalysis(result); setRemediationExecution(null); setExecutionRead('loading'); setExecutionTrace([]);
     setIncident(result.incident); setSelectedAction(result.action); setDecision(result.decision);
     await Promise.all([refreshIncident(result.incident, result.action.id, generation), refreshBusinessImpact(), refreshWorkspace()]);
     if (isCurrentSelection(generation)) setNotice(analysisNotice(result, addedToOpenIncident));
@@ -479,7 +527,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
     if (!incident || !selectedAction) return;
     const generation = selectionGeneration.current;
     const result = await privacyGuardApi.executeRemediation(incident.id, selectedAction.id);
-    if (isCurrentSelection(generation)) setRemediationExecution(result);
+    if (isCurrentSelection(generation)) { lastExecution.current = result; setRemediationExecution(result); setExecutionRead('loaded'); }
     await Promise.all([refreshIncident(incident, selectedAction.id, generation), refreshBusinessImpact(), refreshWorkspace()]);
     if (isCurrentSelection(generation)) reportExecution(result);
   });
@@ -488,7 +536,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
     if (!incident || !selectedAction) return;
     const generation = selectionGeneration.current;
     const result = await privacyGuardApi.verifyRemediation(incident.id, selectedAction.id);
-    if (isCurrentSelection(generation)) setRemediationExecution(result);
+    if (isCurrentSelection(generation)) { lastExecution.current = result; setRemediationExecution(result); setExecutionRead('loaded'); }
     await Promise.all([refreshIncident(incident, selectedAction.id, generation), refreshBusinessImpact(), refreshWorkspace()]);
     if (isCurrentSelection(generation)) reportExecution(result);
   });
@@ -505,7 +553,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
     setSelectedAction(action);
     setAgentAnalysis(null);
     setDecision(null);
-    setRemediationExecution(null);
+    setRemediationExecution(null); setExecutionRead('loading');
     setExecutionTrace([]);
     setError(null);
     if (incident) void loadActionState(incident, action, generation);
@@ -516,6 +564,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
     if (selected) void openWorkspaceIncident(selected);
   };
 
+  const uncertain = selectedAction && (executionRead === 'loading' || executionRead === 'error');
   const showSafePath = canAnalyze && Boolean(incidentScenario?.remediationPrompt) && decision?.decision === 'DENY' && Boolean(incident);
 
   return (
@@ -524,9 +573,18 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
       <main>
         <DashboardFeedback error={error} notice={notice} onDismissError={() => setError(null)} onDismissNotice={() => setNotice(null)} />
 
+        {uncertain && view !== 'policy' && (executionRead === 'loading'
+          ? <p role="status">Checking execution status…</p>
+          : <div role="alert" className="feedback feedback-error">
+              Execution status unavailable. Execution is blocked until the status is confirmed.
+              {remediationExecution && <span>Last known state: {remediationExecution.state}</span>}
+              <Button disabled={busy} onClick={() => {
+                if (incident && selectedAction) void readExecution(incident, selectedAction, selectionGeneration.current);
+              }}>Reload action</Button>
+            </div>)}
         {view === 'demo' && (
           <>
-            <TrustFlowSummary
+            {!uncertain && <TrustFlowSummary
               agentAnalysis={agentAnalysis}
               decision={decision}
               selectedAction={selectedAction}
@@ -535,19 +593,19 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
               statusLoading={statusLoading}
               busy={busy}
               onRetryEvaluation={canAnalyze ? () => void retryEvaluation() : undefined}
-            />
+            />}
             <details className="readiness-disclosure">
               <summary>System readiness details</summary>
               <SystemStatusBar status={systemStatus} loading={statusLoading} onRefresh={() => void refreshSystem()} />
             </details>
-            <BusinessOutcomeSummary
+            {!uncertain && <BusinessOutcomeSummary
               scenario={scenarioContext}
               incident={incident}
               selectedAction={selectedAction}
               decision={decision}
               remediationExecution={remediationExecution}
               agentAnalysis={agentAnalysis}
-            />
+            />}
             <ControlImpactSummary
               impact={businessImpact}
               loading={businessImpactLoading}
@@ -585,7 +643,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
                   <IncidentSummary incident={incident} />
                   {showSafePath && <NextRequiredAction busy={busy} onAskAgent={askAgentForRemediation} />}
                   <div className="two-column"><ActionProposalPanel actions={actions} selectedActionId={selectedAction?.id ?? null} onSelect={selectAction} /><DecisionPanel decision={decision} /></div>
-                  <RemediationPanel session={session} action={selectedAction} decision={decision} execution={remediationExecution} busy={busy} onAuthorize={() => void authorize()} onExecute={() => void execute()} onVerify={() => void verifyExternalState()} />
+                  {!uncertain && <RemediationPanel session={session} action={selectedAction} decision={decision} execution={remediationExecution} busy={busy} onAuthorize={() => void authorize()} onExecute={() => void execute()} onVerify={() => void verifyExternalState()} />}
                 </>)}
               </div>
               <aside className="dashboard-side" aria-label="Live activity">
@@ -598,7 +656,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
 
         {view === 'policy' && canReadPolicy && <PolicyEditor canEdit={authorities.includes('POLICY_ADMIN')} onSessionExpired={onSessionExpired} />}
 
-        {view === 'presentation' && (
+        {view === 'presentation' && !uncertain && (
           <ExecutiveDemoView
             scenario={scenarioContext}
             systemStatus={systemStatus}
