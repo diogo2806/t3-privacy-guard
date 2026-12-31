@@ -125,6 +125,7 @@ export function ScreenManualDialog() {
           </section>
           <section>
             <h3>Incident workspace</h3>
+            <p>Use severity, receipt time and list position to distinguish similar cases. Proposals show the resource, creation time and position. The pressed proposal is the one displayed in the detail.</p>
             <p>Origin identifies how the incident entered the application. Action proposal is a workflow stage. Neither identifies the proposal author. Provider and model details appear only with an observed agent response.</p>
             <p>ANALYST can use New proposal on the open case. Enter action, resource, purpose, destination host if needed and field names only. Use credential:&lt;id&gt; for revocation and only the verified_email checkbox for a private recipient. Save proposal creates a pending entry. Select Evaluate policy separately. On a timeout, check the list before retrying the same form.</p>
             <p>ANALYST can choose New incident and enter a title (160 characters), severity, summary (2,000) and source (120). Fields cannot be blank. Save incident opens the stored case without starting analysis. Cancel discards unsaved input.</p>

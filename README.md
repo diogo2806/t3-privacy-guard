@@ -176,6 +176,8 @@ Queue and detail treat authorization as bound only with both operator and timest
 
 The panel distinguishes proof issuance from runtime verification and shows the current separation rule separately from recorded operator identities. A claim by itself proves neither issuance nor compliance.
 
+The accessible case name includes severity, time and position. Proposal controls expose the readable resource, timestamp and position, preserving selection and masking internal identifiers.
+
 ## Audit
 
 - **App:** every audit event is chained per incident with HMAC-SHA-256 (`AUDIT_INTEGRITY_KEY`), with an authenticated chain head, so edits, insertions, reordering and tail deletion in the database are detected. This is tamper-evident, not tamper-proof: someone holding both the database and the key can forge it.

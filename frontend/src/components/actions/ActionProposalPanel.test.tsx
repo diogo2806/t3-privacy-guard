@@ -37,6 +37,8 @@ describe('ActionProposalPanel', () => {
     render(<ActionProposalPanel actions={[proposal('a1'), proposal('a2')]} selectedActionId="a2" onSelect={vi.fn()} />);
 
     const [first, second] = screen.getAllByRole('button');
+    expect(first).toHaveAccessibleName(/credential:test.*Proposal 1 of 2/);
+    expect(second).toHaveAccessibleName(/credential:test.*Proposal 2 of 2/);
     expect(first).toHaveAttribute('aria-pressed', 'false');
     expect(second).toHaveAttribute('aria-pressed', 'true');
     expect(second).toHaveClass('action-row-selected');
