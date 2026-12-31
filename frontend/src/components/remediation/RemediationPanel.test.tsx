@@ -61,6 +61,7 @@ it('checks an interrupted claim without submitting it again', async () => {
     busy={false} onAuthorize={vi.fn()} onExecute={send} onVerify={check} />);
   await userEvent.click(screen.getByRole('button', { name: 'Check execution status' }));
   expect(check).toHaveBeenCalledOnce();
+  expect(screen.queryByText('ISSUED FOR EXECUTION')).not.toBeInTheDocument();
   expect(send).not.toHaveBeenCalled();
 });
 
@@ -98,7 +99,7 @@ describe('RemediationPanel', () => {
     expect(screen.getByText('ops-reviewer')).toBeInTheDocument();
     expect(screen.getByText('Authorized at')).toBeInTheDocument();
     expect(screen.getByText('One-time authorization proof')).toBeInTheDocument();
-    expect(screen.getByText('ISSUED ON EXECUTE')).toBeInTheDocument();
+    expect(screen.getByText('REQUIRED ON EXECUTE')).toBeInTheDocument();
     expect(screen.getByText('Guard runtime execution proof check')).toBeInTheDocument();
     expect(screen.getByText('NOT RUN')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Guard runtime payload minimization' })).toBeInTheDocument();

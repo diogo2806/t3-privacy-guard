@@ -101,7 +101,7 @@ describe('RemediationPanel human authority', () => {
 
     expect(screen.getByText('Execution principal')).toBeInTheDocument();
     expect(screen.getByText('executor-01')).toBeInTheDocument();
-    expect(screen.getByText('Separation of duties')).toBeInTheDocument();
-    expect(screen.getByText('CONFIRMED')).toBeInTheDocument();
+    expect(screen.getByText('Recorded operators')).toBeInTheDocument();
+    expect(screen.getByText('DIFFERENT OPERATORS')).toBeInTheDocument();
   });
 });

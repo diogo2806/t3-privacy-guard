@@ -152,6 +152,8 @@ Eligibility in the queue and dashboard requires a nonblank destination, the exac
 
 Queue and detail treat authorization as bound only with both operator and timestamp. Partial provenance requires review. Existing execution history takes precedence.
 
+The panel distinguishes proof issuance from runtime verification and shows the current separation rule separately from recorded operator identities. A claim by itself proves neither issuance nor compliance.
+
 ## Audit
 
 - **App:** every audit event is chained per incident with HMAC-SHA-256 (`AUDIT_INTEGRITY_KEY`), with an authenticated chain head, so edits, insertions, reordering and tail deletion in the database are detected. This is tamper-evident, not tamper-proof: someone holding both the database and the key can forge it.
