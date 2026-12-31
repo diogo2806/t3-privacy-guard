@@ -282,7 +282,7 @@ public class IncidentService {
         } catch (IllegalArgumentException ex) {
             throw new PolicyDeniedException("Authenticated operator principal is required for human authorization");
         }
-        ActionProposalEntity action = requireAction(incidentId, actionId);
+        ActionProposalEntity action = lockAction(incidentId, actionId);
         requireSupportedRemediationExecutor(action);
         String approvedHost = requireApprovedHost(action);
         Map<String, String> normalPayload = requireNormalPayload(action);
@@ -573,6 +573,13 @@ public class IncidentService {
 
     private IncidentEntity requireIncident(String id) {
         return incidents.findByIdAndExpiresAtAfter(id, Instant.now()).orElseThrow(() -> new IncidentNotFoundException("Incident not found"));
+    }
+
+    private ActionProposalEntity lockAction(String incidentId, String actionId) {
+        requireIncident(incidentId);
+        return actions.findByIdForExecutionClaim(actionId)
+            .filter(action -> incidentId.equals(action.getIncidentId()))
+            .orElseThrow(() -> new IncidentNotFoundException("Action proposal not found for incident"));
     }
 
     private ActionProposalEntity requireAction(String incidentId, String id) {
