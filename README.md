@@ -178,6 +178,8 @@ The panel distinguishes proof issuance from runtime verification and shows the c
 
 The accessible case name includes severity, time and position. Proposal controls expose the readable resource, timestamp and position, preserving selection and masking internal identifiers.
 
+COMPLETED describes an independent read of the configured endpoint record. The built-in simulator records a result without changing external systems. Retained metrics can include such records. Neither the current host nor a scenario establishes where a historical action ran.
+
 ## Audit
 
 - **App:** every audit event is chained per incident with HMAC-SHA-256 (`AUDIT_INTEGRITY_KEY`), with an authenticated chain head, so edits, insertions, reordering and tail deletion in the database are detected. This is tamper-evident, not tamper-proof: someone holding both the database and the key can forge it.

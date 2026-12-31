@@ -59,7 +59,7 @@ export function ControlImpactSummary({ impact, loading, error, window, onWindowC
               <strong>{impact.verifiedCompleted} <span>verified</span></strong>
               <strong>{formatObservedDuration(impact.medianDecisionMs ?? null)} <span>median decision</span></strong>
             </div>
-            <p className="control-impact-note">Measured from retained runtime state. Financial ROI is not inferred.</p>
+            <p className="control-impact-note">Verified counts reflect endpoint records, including simulations. Financial ROI is not inferred.</p>
           </>
         ) : (
           <p className="control-impact-state">Measured control impact has not been loaded.</p>
@@ -120,7 +120,7 @@ export function ControlImpactSummary({ impact, loading, error, window, onWindowC
           </div>
 
           <p className="control-impact-coverage"><strong>Observed coverage:</strong> {coverageLabel(impact)}{impact.retentionLimited ? ' · Limited by configured retention.' : ''}</p>
-          <p className="control-impact-note">Counts and timings come from persisted runtime state. REDACT counts policy minimization of field names/private references, not bytes or people. Financial ROI, breach cost avoided, risk-reduction percentage, SLA compliance and monetary savings are NOT MEASURED.</p>
+          <p className="control-impact-note">Counts and timings come from persisted runtime state. Verified outcomes include simulator records and do not establish changes to external systems. REDACT counts policy minimization of field names/private references, not bytes or people. Financial ROI, breach cost avoided, risk-reduction percentage, SLA compliance and monetary savings are NOT MEASURED.</p>
         </>
       ) : (
         <p className="control-impact-state">No measured control impact has been observed yet.</p>

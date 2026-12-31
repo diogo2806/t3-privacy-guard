@@ -137,8 +137,8 @@ function trustSteps(
     { label: 'Proposal', state: proposalReceived ? 'RECEIVED' : 'WAITING', detail: proposalReceived ? 'A structured action proposal exists. The Proposal Agent can request policy evaluation but cannot execute protected actions.' : 'Waiting for a proposal.', tone: proposalReceived ? 'info' : 'pending', icon: BrainCircuit },
     { label: 'Policy', state: decision?.decision ?? (selectedAction?.status === 'PENDING' ? 'PENDING' : 'WAITING'), detail: policyDetail, tone: policyTone, icon: ShieldCheck },
     { label: 'Human', state: humanState, detail: humanDetail(human, selectedAction, decision), tone: humanTone, icon: UserCheck },
-    { label: 'Execute', state: executionState, detail: executionState === 'BLOCKED' ? blockedExecutionDetail(selectedAction, decision, human, executable, status) : executionState === 'READY' ? 'The authorized request may invoke the Protected Executor and the configured external integration.' : executionState === 'EXECUTING' ? 'The Protected Executor durably claimed execution and it is in progress.' : executionState === 'ACCEPTED' ? 'The external action was accepted; acceptance is not completion.' : executionState === 'UNVERIFIED' ? 'The external outcome is ambiguous and is not reported as completed.' : refusalExplanation(execution?.failureCode), tone: executionTone, icon: ServerCog },
-    { label: 'Verify', state: verificationState, detail: verificationState === 'VERIFIED' ? 'Independent read-back confirmed the expected external state.' : verificationState === 'PENDING' ? 'Completion is waiting for independent read-back.' : verificationState === 'UNVERIFIED' ? 'Independent verification did not prove completion.' : 'No verified completion is claimed yet.', tone: verificationTone, icon: BadgeCheck },
+    { label: 'Execute', state: executionState, detail: executionState === 'BLOCKED' ? blockedExecutionDetail(selectedAction, decision, human, executable, status) : executionState === 'READY' ? 'The authorized request may invoke the Protected Executor and the configured external integration.' : executionState === 'EXECUTING' ? 'The Protected Executor durably claimed execution and it is in progress.' : executionState === 'ACCEPTED' ? 'The endpoint accepted the request. Verification is pending.' : executionState === 'UNVERIFIED' ? 'The external outcome is ambiguous and is not reported as completed.' : refusalExplanation(execution?.failureCode), tone: executionTone, icon: ServerCog },
+    { label: 'Verify', state: verificationState, detail: verificationState === 'VERIFIED' ? 'Independent read-back confirmed the expected endpoint record.' : verificationState === 'PENDING' ? 'Completion is waiting for independent read-back.' : verificationState === 'UNVERIFIED' ? 'Independent verification did not prove completion.' : 'No verified completion is claimed yet.', tone: verificationTone, icon: BadgeCheck },
   ];
 }
 
@@ -185,10 +185,10 @@ function resultMessage(decision: PolicyDecision | null, selectedAction: ActionPr
   if (integrationMessage) return integrationMessage;
   if (!execution) return 'Authorization is recorded. Protected execution has not started.';
   if (execution.state === 'EXECUTING') return 'Protected execution is in progress. Completion is not claimed.';
-  if (execution.state === 'PENDING_VERIFICATION') return 'External execution was accepted. Independent verification is the next required action.';
+  if (execution.state === 'PENDING_VERIFICATION') return 'The endpoint accepted the request. Independent verification is the next required action.';
   if (execution.state === 'UNVERIFIED') return 'The external outcome is unverified. The system does not claim completion.';
   if (execution.state === 'FAILED') return refusalExplanation(execution.failureCode);
-  return 'Independent read-back verified the external state. Remediation is COMPLETED.';
+  return 'Independent read-back confirmed the state recorded by the endpoint. Remediation is COMPLETED.';
 }
 
 export function TrustFlowSummary({ agentAnalysis, decision, selectedAction, remediationExecution, systemStatus: aggregate, statusLoading, busy = false, onRetryEvaluation }: Props) {
