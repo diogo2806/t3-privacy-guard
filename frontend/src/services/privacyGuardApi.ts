@@ -102,6 +102,7 @@ export interface BusinessImpact {
 interface EnterpriseVerificationContract { action: string; expectedState: string; }
 /** Field names follow the backend contract; several keep their historical names and must not be renamed here. */
 export interface SystemStatus {
+  aiProviderEnabled?: boolean;
   runtimeReachable: boolean;
   tenantAuthenticated: boolean;
   tenantDid?: string | null;

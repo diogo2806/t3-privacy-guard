@@ -205,6 +205,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
   const [businessImpactWindow, setBusinessImpactWindow] = useState<BusinessImpactWindow>('retained');
   const [businessImpactLoading, setBusinessImpactLoading] = useState(false);
   const [businessImpactError, setBusinessImpactError] = useState<string | null>(null);
+  const providerEnabled = systemStatus?.aiProviderEnabled;
   const [statusLoading, setStatusLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -515,6 +516,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
 
   /** Creates a new incident from the prompt. */
   const analyzeAgentPrompt = (currentPrompt: string) => run(async () => {
+    if (!canAnalyze || providerEnabled !== true) return;
     const previousGeneration = selectionGeneration.current;
     const scenarioOfPrompt = currentPrompt.trim() === selectedScenario.prompt.trim() ? selectedScenario.id : null;
     const result = await requestAnalysis(() => privacyGuardApi.analyzeAgent(currentPrompt));
@@ -534,7 +536,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
 
   /** Adds an agent proposal to the incident that is open, whatever its origin. */
   const analyzeInOpenIncident = (currentPrompt: string) => run(async () => {
-    if (!incident) return;
+    if (!incident || !canAnalyze || providerEnabled !== true) return;
     const generation = selectionGeneration.current;
     let result: AgentAnalysis | null;
     try {
@@ -742,7 +744,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
   };
 
   const uncertain = selectedAction && (executionRead === 'loading' || executionRead === 'error');
-  const showSafePath = canAnalyze && Boolean(incidentScenario?.remediationPrompt) && decision?.decision === 'DENY' && Boolean(incident);
+  const showSafePath = providerEnabled === true && canAnalyze && Boolean(incidentScenario?.remediationPrompt) && decision?.decision === 'DENY' && Boolean(incident);
 
   return (
     <>
@@ -818,6 +820,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
                   busy={busy}
                   prompt={prompt}
                   privacyError={promptPrivacyError}
+                  providerEnabled={providerEnabled}
                   canAnalyze={canAnalyze}
                   editedFromScenario={!promptMatchesScenario}
                   openIncidentTitle={incident?.title ?? null}

@@ -55,6 +55,7 @@ function decision(actionId: string, type: PolicyDecision['decision']): PolicyDec
 }
 
 const STATUS = {
+  aiProviderEnabled: true,
   runtimeReachable: true, evaluationReady: true, protectedRemediationReady: true, enterpriseIntegrationState: 'READY', enterpriseIntegrationReady: true,
   delegationEffectiveState: 'ACTIVE', executorDelegationEffectiveState: 'ACTIVE', agentDid: 'agent:proposal', executorDid: 'agent:executor',
   enterpriseSupportedExecutableActions: [], enterpriseSupportedVerifiedActions: [], enterpriseVerificationContracts: [], enterpriseEvaluationOnlyActions: [],

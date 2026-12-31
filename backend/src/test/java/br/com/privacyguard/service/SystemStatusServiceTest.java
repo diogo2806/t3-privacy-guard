@@ -3,6 +3,7 @@ package br.com.privacyguard.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
+import br.com.privacyguard.integration.AiAgentClient;
 import br.com.privacyguard.integration.RuntimeStatusClient;
 import br.com.privacyguard.integration.RuntimeStatusClient.AgentStatus;
 import br.com.privacyguard.integration.RuntimeStatusClient.ContractIdentity;
@@ -27,6 +28,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
 class SystemStatusServiceTest {
+    @Mock AiAgentClient provider;
     @Mock RuntimeStatusClient runtime;
     @Mock SecurityRemediationCredential remediationCredential;
     @InjectMocks SystemStatusService service;
@@ -44,6 +46,7 @@ class SystemStatusServiceTest {
 
     @Test
     void reportsIndependentEffectiveReadiness() {
+        when(provider.isEnabled()).thenReturn(true);
         when(runtime.delegationStatus("z:tenant:privacy-guard")).thenReturn(Optional.of(delegation(
             "ACTIVE", "ACTIVE", List.of("evaluate-action"), List.of("incident_id"), List.of(),
             List.of("evaluate-action"), List.of("incident_id", "credential_id", "reason")
@@ -54,6 +57,7 @@ class SystemStatusServiceTest {
         )));
 
         var result = service.status();
+        assertThat(result.aiProviderEnabled()).isTrue();
 
         assertThat(result.evaluationReady()).isTrue();
         assertThat(result.protectedRemediationReady()).isTrue();

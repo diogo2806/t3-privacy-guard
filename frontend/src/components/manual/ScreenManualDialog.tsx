@@ -149,6 +149,7 @@ export function ScreenManualDialog() {
           </section>
           <section>
             <h3>Readiness</h3>
+            <p>AI provider enabled indicates configuration only. It does not test network access. Refresh System readiness details for an unknown status. Analysts can continue without AI when policy evaluation is available.</p>
             <p>A policy change refreshes readiness independently of the version history. If status is unavailable, refresh system readiness. Earlier proposals are never evaluated again automatically.</p>
             <p>Runtime access granted describes function permissions. Ready actions lists configured operations. A missing verified email can block notifications while revocation remains available. Each proposal still requires policy checks and approval.</p>
             <p><strong>Proposal evaluation</strong> requires resolved Tenant, Proposal caller, and contract, a granted function, and confirmed effective access. <strong>Protected remediation authorization</strong> additionally requires a recognized Executor caller, a granted function, and confirmed effective access. This Guard runtime authorization is independent from protected execution integration configuration: Guard runtime needs all three protected values, execution URL, verification URL, and machine credential, in the server configuration. A credential by itself is intentionally insufficient. Missing configuration is not reported as a Guard runtime denial and execution remains blocked.</p>

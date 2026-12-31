@@ -1,5 +1,6 @@
 package br.com.privacyguard.service;
 
+import br.com.privacyguard.integration.AiAgentClient;
 import br.com.privacyguard.integration.RuntimeStatusClient;
 import br.com.privacyguard.integration.RuntimeStatusClient.AgentStatus;
 import br.com.privacyguard.integration.RuntimeStatusClient.ContractIdentity;
@@ -16,10 +17,12 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class SystemStatusService {
+    private final AiAgentClient provider;
     private final RuntimeStatusClient runtime;
     private final SecurityRemediationCredential remediationCredential;
 
-    public SystemStatusService(RuntimeStatusClient runtime, SecurityRemediationCredential remediationCredential) {
+    public SystemStatusService(RuntimeStatusClient runtime, SecurityRemediationCredential remediationCredential, AiAgentClient provider) {
+        this.provider = provider;
         this.runtime = runtime;
         this.remediationCredential = remediationCredential;
     }
@@ -73,6 +76,7 @@ public class SystemStatusService {
         );
 
         return new SystemStatusResponse(
+            provider.isEnabled(),
             runtimeReachable,
             tenantAuthenticated,
             tenant.map(TenantStatus::network).orElse(null),
@@ -204,6 +208,7 @@ public class SystemStatusService {
     }
 
     public record SystemStatusResponse(
+        boolean aiProviderEnabled,
         boolean runtimeReachable,
         boolean tenantAuthenticated,
         String network,

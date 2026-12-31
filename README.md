@@ -102,6 +102,8 @@ Scenario associations are scoped to the incident and proposal in the current ses
 
 Prepare without AI uses structured synthetic examples. Saving the incident pre-fills the proposal. The analyst selects the approved destination when required and explicitly saves and evaluates each proposal. The adversarial example contains the name api_key only. After DENY its alternative stays in the same case.
 
+The aiProviderEnabled flag in system status reports local configuration only. A disabled or unknown provider blocks inference but leaves manual case entry, proposals and policy evaluation available to analysts.
+
 ## Private data
 
 The application carries the logical reference `verified_email`, never the address:
