@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { DecisionPanel } from './DecisionPanel';
 
@@ -18,6 +19,17 @@ const baseDecision = {
   requiresHumanAuthorization: true,
   evaluatedAt: new Date().toISOString(),
 };
+
+it('expands and collapses the policy hash from the keyboard', async () => {
+  const user = userEvent.setup();
+  render(<DecisionPanel decision={baseDecision} />);
+  const summary = screen.getByText('aaaaaaaa…').closest('summary')!;
+  summary.focus();
+  await user.keyboard('{Enter}');
+  await screen.findByText('a'.repeat(64));
+  await user.keyboard('{Enter}');
+  expect(summary.closest('details')).not.toHaveAttribute('open');
+});
 
 describe('DecisionPanel', () => {
   it('attributes the awaiting state to Guard runtime', () => {

@@ -28,7 +28,7 @@ export function readableReference(value: string | null | undefined): string | nu
 
 /**
  * A hash is useful to an auditor only for comparing two of them, and the first characters are enough for that.
- * The complete value belongs in a `title`, not in the text.
+ * The disclosure control exposes the complete value on demand.
  */
 export function abbreviateHash(hash: string | null | undefined): string | null {
   const trimmed = hash?.trim();

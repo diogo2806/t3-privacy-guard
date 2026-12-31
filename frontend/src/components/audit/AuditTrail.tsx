@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FileClock, Network, RefreshCw } from 'lucide-react';
 import { PrivacyGuardApiError, privacyGuardApi, type AuditEvent, type AuditEvidence, type AuditReconciliationStatus, type LocalAuditEvidence } from '../../services/privacyGuardApi';
-import { abbreviateHash, callerLabel, withoutMachineIdentifiers } from '../../shared/identifiers';
+import { HashValue } from '../ui/ExpandableValue';
+import { callerLabel, withoutMachineIdentifiers } from '../../shared/identifiers';
 import { Button } from '../ui/Button';
 import { SectionHeader } from '../ui/SectionHeader';
 import { Surface } from '../ui/Surface';
@@ -137,7 +138,7 @@ export function AuditTrail({ incidentId, events, onSessionExpired }: Props) {
                 <div className="audit-event-title"><strong>{event.function}</strong><span className={`audit-status ${statusClass(event.status, true)}`}>{statusLabel(event.status, true)}</span></div>
                 <p>Sequence {event.sequence} · {event.outcome}</p>
                 <small>Actor: {callerLabel(event.actorDid)}</small>
-                <small>Entry hash <code title={event.hash}>{abbreviateHash(event.hash) ?? 'not recorded'}</code></small>
+                <div>Entry hash <HashValue hash={event.hash} fallback="not recorded" /></div>
                 <time dateTime={event.timestamp}>{new Date(event.timestamp).toLocaleString()}</time>
               </div>
             </li>)}

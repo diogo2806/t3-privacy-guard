@@ -9,7 +9,8 @@ import {
   type PolicyView,
   type PolicyVersion,
 } from '../../services/privacyGuardApi';
-import { abbreviateHash, callerLabel } from '../../shared/identifiers';
+import { HashValue } from '../ui/ExpandableValue';
+import { callerLabel } from '../../shared/identifiers';
 import { Button } from '../ui/Button';
 import { InlineNotice } from '../ui/InlineNotice';
 import { SectionHeader } from '../ui/SectionHeader';
@@ -37,8 +38,7 @@ function readOnlyReason(view: PolicyView, canEdit: boolean): string | null {
 }
 
 function PolicyHash({ hash }: { hash?: string | null }) {
-  const short = abbreviateHash(hash);
-  return short ? <code title={hash ?? undefined}>{short}</code> : <>not available</>;
+  return <HashValue hash={hash} fallback="not available" />;
 }
 
 function formatTime(timestamp: string): string {

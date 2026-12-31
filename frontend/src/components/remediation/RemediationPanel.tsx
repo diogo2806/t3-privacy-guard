@@ -1,6 +1,7 @@
 import { CheckCircle2, CircleAlert, Clock3, LockKeyhole, PlayCircle, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { ActionProposal, OperatorSession, PolicyDecision, RemediationExecution } from '../../services/privacyGuardApi';
 import { readableReference } from '../../shared/identifiers';
+import { ExpandableValue } from '../ui/ExpandableValue';
 import { Button } from '../ui/Button';
 import { InlineNotice } from '../ui/InlineNotice';
 import { SectionHeader } from '../ui/SectionHeader';
@@ -34,13 +35,14 @@ const PAYLOAD_VALUE_DISPLAY_LIMIT = 120;
 /**
  * One trusted value. The values are real: the server takes them from the stored incident and from the resource of
  * the proposal. The incident reference is generated for machines and is named, not printed; a long text (the
- * incident summary) is shortened on screen and kept whole on hover.
+ * incident summary) is shortened on screen and available through the disclosure.
  */
 function PayloadEntry({ field, value }: { field: string; value: string }) {
   const readable = readableReference(value);
   if (readable === null) return <code>{field}=internal reference</code>;
   if (readable.length <= PAYLOAD_VALUE_DISPLAY_LIMIT) return <code>{field}={readable}</code>;
-  return <code title={readable}>{field}={readable.slice(0, PAYLOAD_VALUE_DISPLAY_LIMIT)}…</code>;
+  return <ExpandableValue key={readable} label={field} value={readable}
+    preview={`${field}=${readable.slice(0, PAYLOAD_VALUE_DISPLAY_LIMIT)}…`} />;
 }
 
 /** The stable code of a failure, in small type beside the sentence that explains it. */
