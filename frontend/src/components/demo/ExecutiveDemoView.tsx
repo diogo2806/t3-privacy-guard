@@ -22,7 +22,7 @@ import { elapsedMs, formatObservedDuration } from '../business/BusinessOutcomeSu
 import { ControlImpactSummary } from '../business/ControlImpactSummary';
 import { ScreenManualDialog } from '../manual/ScreenManualDialog';
 import { refusalExplanation } from '../remediation/failureCodes';
-import { hasProtectedExecutor, humanAuthorizationState, isHumanAuthorized } from '../remediation/remediationRules';
+import { executionBlock, hasProtectedExecutor, humanAuthorizationState, isHumanAuthorized } from '../remediation/remediationRules';
 import type { EnterpriseScenarioDefinition } from '../scenarios/scenarioDefinitions';
 import { Surface } from '../ui/Surface';
 
@@ -90,7 +90,7 @@ function trustPath(action: ActionProposal | null, decision: PolicyDecision | nul
     : human === 'AUTHORIZED'
       ? 'Authorization is recorded for this action.'
       : human === 'NOT_EXECUTABLE'
-        ? 'This policy result cannot enter protected execution, so there is nothing to authorize.'
+        ? executionBlock(action, decision) ?? 'This policy result cannot enter protected execution, so there is nothing to authorize.'
         : 'No authorization is inferred.';
 
   let executorState = decision ? 'NOT EXECUTED' : 'WAITING';

@@ -31,7 +31,7 @@ const decision: PolicyDecision = {
   redactedFields: [],
   allowedPrivateRefs: [],
   redactedPrivateRefs: [],
-  evaluatedAt: '2026-09-14T12:00:30Z',
+  policyVersion: 'v1', policyHash: 'a'.repeat(64), evaluatedAt: '2026-09-14T12:00:30Z',
 };
 
 function session(username: string, authorities: OperatorSession['authorities'], enterprise = true): OperatorSession {

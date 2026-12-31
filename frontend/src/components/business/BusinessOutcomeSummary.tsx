@@ -1,7 +1,7 @@
 import { BriefcaseBusiness, CheckCircle2, CircleAlert, Clock3, ShieldCheck } from 'lucide-react';
 import type { ActionProposal, AgentAnalysis, Incident, PolicyDecision, RemediationExecution } from '../../services/privacyGuardApi';
 import { refusalExplanation } from '../remediation/failureCodes';
-import { isExecutableDecision, isHumanAuthorized } from '../remediation/remediationRules';
+import { executionBlock, isExecutableDecision, isHumanAuthorized } from '../remediation/remediationRules';
 import type { EnterpriseScenarioDefinition } from '../scenarios/scenarioDefinitions';
 import { SectionHeader } from '../ui/SectionHeader';
 import { Surface } from '../ui/Surface';
@@ -96,6 +96,8 @@ function currentResult(
   if (execution?.state === 'UNVERIFIED') return 'The external outcome remains unverified. No successful remediation is claimed.';
   if (execution?.state === 'FAILED') return refusalExplanation(execution.failureCode);
   if (execution?.state === 'EXECUTING') return 'Protected execution is in progress. No final outcome is claimed yet.';
+  const reason = executionBlock(responseAction, responseDecision);
+  if (reason) return reason;
   if (isHumanAuthorized(responseAction)) return 'Authorized. Protected execution has not started.';
   if (isExecutableDecision(responseAction, responseDecision)) {
     return responseDecision?.decision === 'REDACT'

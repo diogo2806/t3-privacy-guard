@@ -64,13 +64,25 @@ export function keepsPrivateReferenceContract(action: ActionProposal | null, dec
   return required.every((reference) => action.privateRefs.includes(reference) && Boolean(decision?.allowedPrivateRefs.includes(reference)));
 }
 
+export function executionBlock(action: ActionProposal | null, decision: PolicyDecision | null): string | null {
+  if (!action || !decision || decision.decision === 'DENY' || !hasProtectedExecutor(action)) return null;
+  if (!action.host?.trim()) return 'No approved destination. Propose a new action.';
+  if (action.purpose !== (action.action === 'notify-security' ? 'incident-notification' : 'incident-remediation')) {
+    return 'Purpose does not match this action. Propose a new action.';
+  }
+  if (!decision.policyVersion?.trim() || !/^[a-f0-9]{64}$/.test(decision.policyHash ?? '')) {
+    return 'Policy version unavailable. Propose a new action.';
+  }
+  return null;
+}
+
 /**
  * An action is executable when policy did not deny it, the minimized result keeps the executor's minimum,
  * the trusted backend holds a value for each required field, and the private-reference contract holds.
  * REDACT is executable under the same rule as ALLOW; ALLOW for an action without an executor is not.
  */
 export function isExecutableDecision(action: ActionProposal | null, decision: PolicyDecision | null): boolean {
-  if (!action || !keepsRequiredFields(action, decision)) return false;
+  if (!action || executionBlock(action, decision) || !keepsRequiredFields(action, decision)) return false;
   const payload = action.normalPayload ?? {};
   return requiredFields(action).every((field) => Object.hasOwn(payload, field)) && keepsPrivateReferenceContract(action, decision);
 }

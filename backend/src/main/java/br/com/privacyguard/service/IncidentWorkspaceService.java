@@ -146,7 +146,9 @@ public class IncidentWorkspaceService {
     }
 
     private boolean canRequestHumanAuthorization(ActionProposalEntity action, PolicyDecisionEntity decision) {
-        if (decision.getDecision() == DecisionType.DENY) return false;
+        if (decision.getDecision() == DecisionType.DENY || decision.getPolicyVersion() == null
+            || decision.getPolicyVersion().isBlank() || decision.getPolicyHash() == null
+            || !decision.getPolicyHash().matches("[a-f0-9]{64}")) return false;
         try {
             Set<String> required = REVOKE_CREDENTIAL.equals(action.getAction()) ? REVOKE_REQUIRED_FIELDS : NOTIFY_REQUIRED_FIELDS;
             Set<String> allowed = Set.copyOf(readList(decision.getAllowedFieldsJson()));

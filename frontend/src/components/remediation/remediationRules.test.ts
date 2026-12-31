@@ -17,7 +17,7 @@ const REVOKE: ActionProposal = {
 };
 
 const NOTIFY: ActionProposal = {
-  ...REVOKE, action: 'notify-security', fields: ['incident_id', 'severity', 'summary'],
+  ...REVOKE, action: 'notify-security', purpose: 'incident-notification', fields: ['incident_id', 'severity', 'summary'],
   normalPayload: { incident_id: 'inc-1', severity: 'high', summary: 'Credential exposure' }, privateRefs: ['verified_email'],
 };
 
@@ -25,9 +25,15 @@ function decision(type: PolicyDecision['decision'], overrides: Partial<PolicyDec
   return {
     id: 'decision-1', actionProposalId: 'action-1', decision: type, reasonCode: type, reason: type,
     allowedFields: type === 'DENY' ? [] : ['incident_id', 'credential_id', 'reason'], redactedFields: [], allowedPrivateRefs: [], redactedPrivateRefs: [],
-    evaluatedAt: '2026-10-01T10:00:01Z', ...overrides,
+    policyVersion: 'v1', policyHash: 'a'.repeat(64), evaluatedAt: '2026-10-01T10:00:01Z', ...overrides,
   };
 }
+
+it('rejects missing destinations, wrong purposes and unversioned policies', () => {
+  expect(isExecutableDecision({ ...REVOKE, host: '  ' }, decision('ALLOW'))).toBe(false);
+  expect(isExecutableDecision({ ...REVOKE, purpose: 'other' }, decision('ALLOW'))).toBe(false);
+  expect(isExecutableDecision(REVOKE, decision('REDACT', { policyHash: 'abc' }))).toBe(false);
+});
 
 describe('remediationRules', () => {
   it('knows which actions have a protected executor', () => {
