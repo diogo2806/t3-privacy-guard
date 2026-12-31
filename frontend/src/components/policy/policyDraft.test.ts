@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PolicyDocument } from '../../services/privacyGuardApi';
-import { diffPolicies, draftProblems, emptyDraftAction, fromDraft, splitList, suggestNextVersion, toDraft } from './policyDraft';
+import { draftField, diffPolicies, draftProblems, emptyDraftAction, fromDraft, splitList, suggestNextVersion, toDraft } from './policyDraft';
 
 const POLICY: PolicyDocument = {
   version: 'local-2026-10-28.1',
@@ -17,6 +17,13 @@ const POLICY: PolicyDocument = {
 };
 
 describe('policyDraft', () => {
+  it('preserves literal commas and line breaks in a single field', () => {
+    const draft = toDraft(POLICY);
+    draft.actions[0].fields = [draftField('a,b\nc')];
+    const value = fromDraft(draft);
+    expect(fromDraft(toDraft(value)).actions['notify-security'].allowed_fields).toEqual(['a,b\nc']);
+  });
+
   it('round-trips a policy through the editable draft with the next version suggested', () => {
     const draft = toDraft(POLICY);
 
@@ -34,7 +41,7 @@ describe('policyDraft', () => {
 
   it('describes field, host, reference and flag changes per action', () => {
     const draft = toDraft(POLICY);
-    draft.actions[0] = { ...draft.actions[0], fields: 'incident_id, summary', hosts: 'app, security.example', verifiedEmail: false, requiresHumanAuthorization: false };
+    draft.actions[0] = { ...draft.actions[0], fields: [draftField('incident_id'), draftField('summary')], hosts: 'app, security.example', verifiedEmail: false, requiresHumanAuthorization: false };
     draft.actions = draft.actions.filter((action) => action.name !== 'create-incident');
     draft.actions.push({ ...emptyDraftAction(), name: 'isolate-account', purpose: 'incident-remediation' });
 
@@ -57,7 +64,7 @@ describe('policyDraft', () => {
 
   it('ignores case and order differences that Guard runtime normalizes away', () => {
     const draft = toDraft(POLICY);
-    draft.actions[0] = { ...draft.actions[0], fields: 'SEVERITY, incident_id' };
+    draft.actions[0] = { ...draft.actions[0], fields: [draftField('SEVERITY'), draftField('incident_id')] };
 
     expect(diffPolicies(POLICY, fromDraft(draft))).toEqual([]);
   });

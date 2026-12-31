@@ -46,7 +46,7 @@ describe('PolicyEditor', () => {
     expect(await screen.findByText(/keeps the policy as a single file, so this tab is read-only.*Set GUARD_RUNTIME_POLICY_DIR/)).toBeInTheDocument();
     // The rules of the file are still shown, with nothing to edit, publish, roll back or list.
     expect(screen.getByRole('heading', { name: 'Action rules' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Allowed fields')).toBeDisabled();
+    expect(screen.getByLabelText('Field 1 for revoke-credential')).toBeDisabled();
     expect(privacyGuardApi.policyHistory).not.toHaveBeenCalled();
     expect(screen.queryByRole('heading', { name: 'Version history' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /publish version/i })).not.toBeInTheDocument();
@@ -82,9 +82,7 @@ describe('PolicyEditor', () => {
 
     const publishButton = await screen.findByRole('button', { name: 'Publish version v2' });
     expect(publishButton).toBeDisabled();
-    const fields = screen.getByLabelText('Allowed fields');
-    await user.clear(fields);
-    await user.type(fields, 'credential_id, incident_id');
+    await user.click(screen.getByRole('button', { name: 'Remove field 3 for revoke-credential' }));
 
     const review = screen.getByRole('heading', { name: 'Changes against version v1' }).parentElement as HTMLElement;
     expect(within(review).getByText('fields removed: reason')).toBeInTheDocument();
@@ -109,7 +107,8 @@ describe('PolicyEditor', () => {
     const user = userEvent.setup();
     render(<PolicyEditor canEdit onSessionExpired={vi.fn()} />);
 
-    await user.type(await screen.findByLabelText('Allowed fields'), ', api_key');
+    await user.click(await screen.findByRole('button', { name: 'Add field for revoke-credential' }));
+    await user.type(screen.getByLabelText('Field 4 for revoke-credential'), 'api_key');
     await user.click(screen.getByRole('button', { name: 'Validate' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Guard runtime rejects this policy: policy attempts to allow a contract-forbidden secret field');
@@ -138,7 +137,8 @@ describe('PolicyEditor', () => {
     const user = userEvent.setup();
     render(<PolicyEditor canEdit onSessionExpired={vi.fn()} />);
 
-    await user.type(await screen.findByLabelText('Allowed fields'), ', summary');
+    await user.click(await screen.findByRole('button', { name: 'Add field for revoke-credential' }));
+    await user.type(screen.getByLabelText('Field 4 for revoke-credential'), 'summary');
     await user.click(screen.getByRole('button', { name: 'Publish version v2' }));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('button', { name: 'Confirm publish' })).not.toBeInTheDocument();
@@ -149,7 +149,7 @@ describe('PolicyEditor', () => {
 
     expect(publish).not.toHaveBeenCalled();
     expect(rollback).not.toHaveBeenCalled();
-    expect(screen.getByLabelText('Allowed fields')).toHaveValue('credential_id, incident_id, reason, summary');
+    expect(screen.getByLabelText('Field 4 for revoke-credential')).toHaveValue('summary');
   });
 
   it('reads the active policy again after a concurrent change and keeps the draft', async () => {
@@ -162,7 +162,8 @@ describe('PolicyEditor', () => {
     const user = userEvent.setup();
     render(<PolicyEditor canEdit onSessionExpired={vi.fn()} />);
 
-    await user.type(await screen.findByLabelText('Allowed fields'), ', summary');
+    await user.click(await screen.findByRole('button', { name: 'Add field for revoke-credential' }));
+    await user.type(screen.getByLabelText('Field 4 for revoke-credential'), 'summary');
     // Someone else published v2 in the meantime.
     policy.mockResolvedValue({ ...VIEW, version: 'v2', hash: OTHER_HASH, document: { ...DOCUMENT, version: 'v2' } });
     await user.click(screen.getByRole('button', { name: 'Publish version v2' }));
@@ -172,7 +173,7 @@ describe('PolicyEditor', () => {
     expect(alert).toHaveTextContent('The policy changed since you opened it.');
     expect(alert).toHaveTextContent('your draft was kept');
     // The draft survives, is compared against the new active version, and no longer reuses its name.
-    expect(screen.getByLabelText('Allowed fields')).toHaveValue('credential_id, incident_id, reason, summary');
+    expect(screen.getByLabelText('Field 4 for revoke-credential')).toHaveValue('summary');
     expect(screen.getByRole('heading', { name: 'Changes against version v2' })).toBeInTheDocument();
     const retry = screen.getByRole('button', { name: 'Publish version v3' });
     expect(retry).toBeEnabled();
