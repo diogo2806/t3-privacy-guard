@@ -166,6 +166,8 @@ Server logs carry `[trace=<id>]`, the same id returned in the `X-Trace-Id` respo
 
 Impact includes only incidents with expiresAt strictly after the observation time. Evaluation, authorization and last execution attempt use inclusive window bounds. Cleanup timing does not affect counters or latency samples.
 
+Audit evidence is scoped to the selected incident and latest local event. A refresh invalidates the previous verdict immediately, including on read errors.
+
 ## Running
 
 With Docker (two containers, backend and frontend):

@@ -176,6 +176,16 @@ describe('AuditTrail', () => {
     expect(screen.getByText('Policy decision ALLOW with reason POLICY_ALLOW')).toBeInTheDocument();
   });
 
+  it('discards a previous match after a failed refresh of the same incident', async () => {
+    vi.spyOn(privacyGuardApi, 'auditEvidence').mockResolvedValueOnce(matchedEvidence).mockRejectedValue(new Error('Offline'));
+    render(<AuditTrail incidentId="incident-1" events={[localEvent]} />);
+    await screen.findByText('Sequence 42 · success');
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh audit evidence' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('unconfirmed');
+    expect(screen.queryByText('Sequence 42 · success')).not.toBeInTheDocument();
+    expect(screen.getByText(localEvent.message)).toBeInTheDocument();
+  });
+
   it('drops the evidence of the previous incident and ignores its late answer', async () => {
     let answerFirst: (evidence: AuditEvidence) => void = () => undefined;
     const otherEvent: AuditEvent = { ...localEvent, id: 'local-2', incidentId: 'incident-2', message: 'Incident two event' };
