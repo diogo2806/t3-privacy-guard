@@ -357,6 +357,19 @@ class IncidentServiceTest {
         assertThat(counter.count() - before).isEqualTo(1.0);
     }
 
+    @Test void concurrentEvaluationsReturnOnePersistedDecision() throws Exception {
+        var incident = createIncident("Concurrent evaluation");
+        var action = service.addAction(incident.id(), safeAction("req-race-eval"));
+        allow("req-race-eval");
+        var start = new CompletableFuture<Void>();
+        var left = start.thenApplyAsync(ignored -> service.evaluate(incident.id(), action.id()));
+        var right = start.thenApplyAsync(ignored -> service.evaluate(incident.id(), action.id()));
+        start.complete(null);
+        assertThat(left.get(10, TimeUnit.SECONDS).id()).isEqualTo(right.get(10, TimeUnit.SECONDS).id());
+        assertThat(decisions.count()).isEqualTo(1);
+        verify(policyRuntime, times(1)).evaluate(any());
+    }
+
     @Test void concurrentApprovalsBindOnlyOneOperator() throws Exception {
         var incident = createIncident("Concurrent approval");
         var action = service.addAction(incident.id(), safeAction("req-race-approval"));
