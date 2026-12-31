@@ -137,7 +137,7 @@ export function IncidentWorkspaceQueue({
 
       {!error && visibleIncidents.length > 0 && (
         <ul className="incident-workspace-list" aria-label="Active incidents">
-          {visibleIncidents.map((item) => {
+          {visibleIncidents.map((item, index) => {
             const selected = selectedIncidentId === item.id;
             return (
               <li key={item.id}>
@@ -145,7 +145,7 @@ export function IncidentWorkspaceQueue({
                   type="button"
                   className={`incident-workspace-row${selected ? ' incident-workspace-row-selected' : ''}`}
                   aria-current={selected ? 'true' : undefined}
-                  aria-label={`Open ${item.title}. ${originLabel(item)}. Source: ${item.source}. ${STAGE_LABELS[item.stage]}. Next action: ${item.nextRequiredAction}.`}
+                  aria-label={`Open ${item.title}. ${originLabel(item)}. Source: ${item.source}. ${STAGE_LABELS[item.stage]}. Next action: ${item.nextRequiredAction}. Severity: ${item.severity}. Received ${formatCreatedAt(item.createdAt)}. Incident ${index + 1} of ${visibleIncidents.length}.`}
                   onClick={() => onSelect(item)}
                 >
                   <StatusBadge tone={item.severity.toLowerCase() as StatusBadgeTone}>{item.severity}</StatusBadge>
