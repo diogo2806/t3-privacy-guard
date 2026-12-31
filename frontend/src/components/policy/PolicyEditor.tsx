@@ -13,6 +13,7 @@ import { Button } from '../ui/Button';
 import { InlineNotice } from '../ui/InlineNotice';
 import { SectionHeader } from '../ui/SectionHeader';
 import { Surface } from '../ui/Surface';
+import { PolicyFields } from './PolicyFields';
 import { diffPolicies, draftProblems, emptyDraftAction, fromDraft, suggestNextVersion, toDraft, type DraftAction, type PolicyDraft } from './policyDraft';
 
 interface Props {
@@ -225,7 +226,8 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
                 <div className="policy-field-grid">
                   <label>Action name<input className="policy-input" value={action.name} maxLength={80} onChange={(event) => updateAction(action.key, { name: event.target.value })} /></label>
                   <label>Purpose<input className="policy-input" value={action.purpose} maxLength={80} onChange={(event) => updateAction(action.key, { purpose: event.target.value })} /></label>
-                  <label>Allowed fields<textarea className="policy-input" rows={2} value={action.fields} onChange={(event) => updateAction(action.key, { fields: event.target.value })} /></label>
+                  <PolicyFields action={action.name || 'new action'} fields={action.fields} editable={editable}
+                    onChange={fields => updateAction(action.key, { fields })} />
                   <label>Allowed destination hosts<textarea className="policy-input" rows={2} value={action.hosts} disabled={!action.requiresHost}
                     onChange={(event) => updateAction(action.key, { hosts: event.target.value })} /></label>
                 </div>

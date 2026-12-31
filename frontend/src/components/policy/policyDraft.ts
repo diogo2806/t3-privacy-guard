@@ -2,16 +2,22 @@ import type { PolicyActionRule, PolicyDocument } from '../../services/privacyGua
 
 export const VERIFIED_EMAIL = 'verified_email';
 
-/** Editable form of one action rule: lists are free text, one value per line or comma. */
+/** Editable form of one action rule: only host lists use text delimiters. */
 export interface DraftAction {
   key: string;
   name: string;
   purpose: string;
-  fields: string;
+  fields: DraftField[];
   hosts: string;
   verifiedEmail: boolean;
   requiresHost: boolean;
   requiresHumanAuthorization: boolean;
+}
+
+export interface DraftField { key: string; value: string; }
+
+export function draftField(value = ''): DraftField {
+  return { key: nextKey(), value };
 }
 
 export interface PolicyDraft { version: string; actions: DraftAction[]; }
@@ -37,7 +43,7 @@ export function toDraft(document: PolicyDocument, version = suggestNextVersion(d
       key: nextKey(),
       name,
       purpose: rule.purpose,
-      fields: rule.allowed_fields.join(', '),
+      fields: rule.allowed_fields.map(value => draftField(value)),
       hosts: rule.allowed_hosts.join(', '),
       verifiedEmail: rule.allowed_private_refs.includes(VERIFIED_EMAIL),
       requiresHost: rule.requires_host,
@@ -47,7 +53,7 @@ export function toDraft(document: PolicyDocument, version = suggestNextVersion(d
 }
 
 export function emptyDraftAction(): DraftAction {
-  return { key: nextKey(), name: '', purpose: '', fields: '', hosts: '', verifiedEmail: false, requiresHost: false, requiresHumanAuthorization: true };
+  return { key: nextKey(), name: '', purpose: '', fields: [], hosts: '', verifiedEmail: false, requiresHost: false, requiresHumanAuthorization: true };
 }
 
 /** Guard runtime normalizes and sorts on its side; this only shapes the document it validates. */
@@ -56,7 +62,7 @@ export function fromDraft(draft: PolicyDraft): PolicyDocument {
   for (const action of draft.actions) {
     actions[action.name.trim()] = {
       purpose: action.purpose.trim(),
-      allowed_fields: splitList(action.fields),
+      allowed_fields: action.fields.map(field => field.value),
       allowed_hosts: action.requiresHost ? splitList(action.hosts) : [],
       allowed_private_refs: action.verifiedEmail ? [VERIFIED_EMAIL] : [],
       requires_host: action.requiresHost,
@@ -73,6 +79,7 @@ export function draftProblems(draft: PolicyDraft): string[] {
   const names = draft.actions.map((action) => action.name.trim());
   if (names.some((name) => !name)) problems.push('Every action needs a name.');
   if (new Set(names).size !== names.length) problems.push('Action names must be unique.');
+  if (draft.actions.some(action => action.fields.some(field => !field.value.trim()))) problems.push('Enter a field name or remove the empty field.');
   if (draft.actions.length === 0) problems.push('The policy needs at least one action.');
   return problems;
 }
