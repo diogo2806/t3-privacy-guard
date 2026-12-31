@@ -81,9 +81,11 @@ export function fromDraft(draft: PolicyDraft): PolicyDocument {
 }
 
 /** Problems the form can catch before asking Guard runtime, which remains the authority on validity. */
-export function draftProblems(draft: PolicyDraft): string[] {
+export function draftProblems(draft: PolicyDraft, known: readonly string[] = []): string[] {
   const problems: string[] = [];
-  if (!draft.version.trim()) problems.push('Give the new version a name.');
+  if (!draft.version.trim()) problems.push('Enter a new version name.');
+  else if (!validVersion(draft.version)) problems.push('Use 1–64 letters A–Z, digits, periods, underscores, colons or hyphens.');
+  else if (known.includes(draft.version)) problems.push('Choose a new version name. This one has already been used.');
   const names = draft.actions.map((action) => contractTrim(action.name));
   if (names.some((name) => !name)) problems.push('Every action needs a name.');
   if (names.some(name => canonicalText(name) !== name)) problems.push('Use lowercase ASCII letters for action names.');
@@ -130,8 +132,17 @@ export function diffPolicies(current: PolicyDocument, candidate: PolicyDocument)
 }
 
 /** "local-2026-10-28.1" → "local-2026-10-28.2"; a version without a trailing number gets ".2". */
-export function suggestNextVersion(version: string): string {
+export function suggestNextVersion(version: string, known: readonly string[] = []): string {
+  if (!validVersion(version)) return '';
   const match = /^(.*?)(\d+)$/.exec(version);
-  if (!match) return `${version}.2`;
-  return `${match[1]}${Number(match[2]) + 1}`;
+  const prefix = match ? match[1] : version + '.';
+  let suffix = match ? BigInt(match[2]) + 1n : 2n;
+  const used = new Set(known);
+  while (used.has(prefix + suffix.toString())) suffix++;
+  const next = prefix + suffix.toString();
+  return validVersion(next) ? next : '';
+}
+
+export function validVersion(version: string): boolean {
+  return version.length > 0 && version.length <= 64 && !/[^A-Za-z0-9._:-]/.test(version);
 }

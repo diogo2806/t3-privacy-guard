@@ -70,16 +70,18 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
     try {
       const current = await privacyGuardApi.policy();
       const active = current.document;
+      const entries = current.managed ? await privacyGuardApi.policyHistory() : [];
+      const used = entries.map(item => item.version);
       setView(current);
       setDraft((previous) => {
         if (!active) return null;
-        if (!keepDraft || !previous) return toDraft(active);
+        if (!keepDraft || !previous) return toDraft(active, suggestNextVersion(active.version, used));
         // The version name must differ from the active one, which may have moved while the draft was open.
-        return previous.version.trim() === active.version ? { ...previous, version: suggestNextVersion(active.version) } : previous;
+        return previous.version.trim() === active.version ? { ...previous, version: suggestNextVersion(active.version, used) } : previous;
       });
       setValidation(null);
       setPendingChange(null);
-      setHistory(current.managed ? await privacyGuardApi.policyHistory() : []);
+      setHistory(entries);
       return true;
     } catch (cause) {
       handleError(cause, 'The policy could not be loaded.');
@@ -95,7 +97,8 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
   const candidate = useMemo<PolicyDocument | null>(() => (draft ? fromDraft(draft) : null), [draft]);
   const preview = validation?.valid && validation.document ? validation.document : candidate;
   const changes = useMemo(() => (view?.document && preview ? diffPolicies(view.document, preview) : []), [view, preview]);
-  const problems = draft ? draftProblems(draft) : [];
+  const known = [view?.version ?? '', ...history.map(item => item.version)];
+  const problems = draft ? draftProblems(draft, known) : [];
 
   const updateDraft = (next: PolicyDraft) => { setDraft(next); setValidation(null); setNotice(null); setPendingChange(null); };
   const updateAction = (key: string, patch: Partial<DraftAction>) => {
@@ -251,7 +254,7 @@ export function PolicyEditor({ canEdit, onSessionExpired }: Props) {
               <p className="card-copy policy-list-hint">Use one box per field. Separate hosts with commas or new lines. Only ASCII A–Z are converted to lowercase.</p>
               <div className="agent-prompt-actions">
                 <Button onClick={() => updateDraft({ ...draft, actions: [...draft.actions, emptyDraftAction()] })} disabled={busy}><Plus aria-hidden="true" />Add action</Button>
-                <Button variant="ghost" onClick={() => view.document && updateDraft(toDraft(view.document))} disabled={busy}>Discard changes</Button>
+                <Button variant="ghost" onClick={() => view.document && updateDraft(toDraft(view.document, suggestNextVersion(view.document.version, known)))} disabled={busy}>Discard changes</Button>
               </div>
 
               <div className="policy-review" aria-live="polite">

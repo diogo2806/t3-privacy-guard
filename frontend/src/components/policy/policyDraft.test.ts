@@ -82,12 +82,16 @@ describe('policyDraft', () => {
   it('flags drafts the runtime would reject for obvious reasons', () => {
     const draft = toDraft(POLICY);
     expect(draftProblems(draft)).toEqual([]);
-    expect(draftProblems({ version: ' ', actions: [] })).toEqual(['Give the new version a name.', 'The policy needs at least one action.']);
+    expect(draftProblems({ version: ' ', actions: [] })).toEqual(['Enter a new version name.', 'The policy needs at least one action.']);
     expect(draftProblems({ ...draft, actions: [...draft.actions, { ...draft.actions[0], key: 'copy' }] })).toContain('Action names must be unique.');
   });
 
   it('suggests the next version from a trailing number', () => {
     expect(suggestNextVersion('local-2026-10-28.1')).toBe('local-2026-10-28.2');
+    expect(suggestNextVersion('v9007199254740992')).toBe('v9007199254740993');
+    expect(suggestNextVersion('v1', ['v2', 'v3'])).toBe('v4');
+    expect(suggestNextVersion('a'.repeat(64))).toBe('');
+    expect(draftProblems(toDraft(POLICY, 'v1'), ['v1'])).toHaveLength(1);
     expect(suggestNextVersion('v9')).toBe('v10');
     expect(suggestNextVersion('release')).toBe('release.2');
   });
