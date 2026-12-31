@@ -90,15 +90,15 @@ export function RemediationPanel({ session = null, action, decision, execution, 
   const canExecute = baseCanExecute && hasExecutorAuthority && !samePrincipalAsApprover;
   const canVerify = baseCanVerify && (execution?.state === 'EXECUTING' ? authorities.includes('EXECUTOR') : hasExecutorAuthority) && !samePrincipalAsApprover;
   const state = stateCopy(execution);
-  const proofState = execution ? 'ISSUED FOR EXECUTION' : hasBoundAuthorization && statusAuthorized ? 'ISSUED ON EXECUTE' : 'NOT ISSUED';
+  const proofState = execution ? (execution.httpCode ? 'ISSUED FOR EXECUTION' : 'NOT CONFIRMED') : hasBoundAuthorization ? 'REQUIRED ON EXECUTE' : 'NOT ISSUED';
   const runtimeProofState = execution?.httpCode ? 'VERIFIED' : execution ? 'NOT CONFIRMED' : 'NOT RUN';
-  const executorBindingState = execution?.httpCode ? 'BOUND TO VERIFIED PROOF' : execution ? 'BOUND / NOT CONFIRMED' : 'CHECKED AT EXECUTION';
+  const executorBindingState = execution?.httpCode ? 'BOUND TO VERIFIED PROOF' : execution ? 'NOT CONFIRMED' : 'CHECKED AT EXECUTION';
   const actionLabel = isPrivateNotification ? 'security notification' : 'credential revocation';
   const expectedState = isPrivateNotification ? 'DELIVERED' : 'REVOKED';
   const requestedPrivateReference = isPrivateNotification ? action?.privateRefs.join(', ') || 'MISSING — BLOCKED' : 'NONE';
   const separationState = execution?.executionPrincipal && action?.remediationAuthorizedBy
-    ? execution.executionPrincipal === action.remediationAuthorizedBy ? 'NOT COMPLIANT' : 'CONFIRMED'
-    : session?.enterpriseSeparationOfDuties ? 'NOT YET PROVEN' : 'NOT ENFORCED';
+    ? execution.executionPrincipal === action.remediationAuthorizedBy ? 'SAME OPERATOR' : 'DIFFERENT OPERATORS'
+    : 'NOT YET PROVEN';
 
   return (
     <Surface aria-labelledby="remediation-title">
@@ -131,7 +131,8 @@ export function RemediationPanel({ session = null, action, decision, execution, 
           {hasBoundAuthorization && <div><span>Authorized by</span><strong>{action.remediationAuthorizedBy}</strong></div>}
           {hasBoundAuthorization && action.remediationAuthorizedAt && <div><span>Authorized at</span><strong>{authorizationTimestamp(action.remediationAuthorizedAt)}</strong></div>}
           {execution?.executionPrincipal && <div><span>Execution principal</span><strong>{execution.executionPrincipal}</strong></div>}
-          <div><span>Separation of duties</span><strong>{separationState}</strong></div>
+          <div><span>Current separation rule</span><strong>{session?.enterpriseSeparationOfDuties == null ? 'UNKNOWN' : session.enterpriseSeparationOfDuties ? 'ENFORCED' : 'NOT ENFORCED'}</strong></div>
+          <div><span>Recorded operators</span><strong>{separationState}</strong></div>
           <div><span>One-time authorization proof</span><strong>{proofState}</strong></div>
           <div><span>Guard runtime execution proof check</span><strong>{runtimeProofState}</strong></div>
           <div><span>Protected Executor identity</span><strong>{executorBindingState}</strong></div>
