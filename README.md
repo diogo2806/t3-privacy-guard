@@ -154,6 +154,8 @@ The editor retains the problem code. POLICY_CHANGED refreshes the comparison bas
 
 Publishing, restoring or detecting a concurrent policy change invalidates dashboard readiness. Only the latest status request can restore it. Existing decisions retain their original version.
 
+Auditors and policy administrators can read stored rules by exact version using GET /api/policy/versions/{version}, including entries outside recent history. Comparisons use the active document. Restoring requires a separate administrator confirmation with the active hash.
+
 ## Human governance
 
 Five application roles: `ANALYST` (incidents, agent analysis, proposals), `APPROVER` (authorizes remediation), `EXECUTOR` (executes and verifies), `AUDITOR` (read-only, including the policy) and `POLICY_ADMIN` (publishes and rolls back policy versions). With single sign-on (OpenID Connect: Entra ID, Okta, Keycloak...) the roles come from the provider's groups through `OIDC_ROLE_MAPPING`, MFA is the provider's, and local accounts can be switched off. With `ENTERPRISE_SOD_ENABLED=true` the account that authorized a remediation can never execute or verify it, whatever roles it holds; with local accounts each role is then a distinct account (the policy administrator is optional). Without it, a single operator account may hold all roles; the dashboard labels that mode as local/demo.

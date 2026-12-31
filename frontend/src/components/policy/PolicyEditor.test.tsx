@@ -201,6 +201,16 @@ describe('PolicyEditor', () => {
     expect(version).toHaveValue('v2-draft');
   });
 
+  it('reads a version beyond the visible history without allowing auditors to restore it', async () => {
+    mockApi();
+    vi.spyOn(privacyGuardApi, 'policyVersion').mockResolvedValue({ version: 'old', hash: HASH, document: { ...DOCUMENT, version: 'old' } });
+    render(<PolicyEditor canEdit={false} onSessionExpired={vi.fn()} />);
+    await userEvent.type(await screen.findByLabelText('Exact version name'), 'old');
+    await userEvent.click(screen.getByRole('button', { name: 'View version' }));
+    await screen.findByText('Stored version old');
+    expect(screen.queryByText('Restore inspected version')).not.toBeInTheDocument();
+  });
+
   it('hands an expired session back', async () => {
     vi.spyOn(privacyGuardApi, 'policy').mockRejectedValue(new PrivacyGuardApiError('expired', 401));
     const expired = vi.fn();

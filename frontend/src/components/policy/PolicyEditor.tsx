@@ -7,6 +7,7 @@ import {
   type PolicyHistoryEntry,
   type PolicyValidation,
   type PolicyView,
+  type PolicyVersion,
 } from '../../services/privacyGuardApi';
 import { abbreviateHash, callerLabel } from '../../shared/identifiers';
 import { Button } from '../ui/Button';
@@ -14,7 +15,8 @@ import { InlineNotice } from '../ui/InlineNotice';
 import { SectionHeader } from '../ui/SectionHeader';
 import { Surface } from '../ui/Surface';
 import { PolicyFields } from './PolicyFields';
-import { diffPolicies, draftProblems, emptyDraftAction, fromDraft, suggestNextVersion, toDraft, type DraftAction, type PolicyDraft } from './policyDraft';
+import { PolicyChanges } from './PolicyChanges';
+import { validVersion, diffPolicies, draftProblems, emptyDraftAction, fromDraft, suggestNextVersion, toDraft, type DraftAction, type PolicyDraft } from './policyDraft';
 
 interface Props {
   /** POLICY_ADMIN may publish and roll back; other roles that reach this tab (AUDITOR) only read. */
@@ -57,6 +59,42 @@ export function PolicyEditor({ canEdit, visible = true, onPolicyChanged, onSessi
   const [loading, setLoading] = useState(true);
   const [saving, setBusy] = useState(false);
   const [stale, setStale] = useState(false);
+  const [lookup, setLookup] = useState('');
+  const [inspected, setInspected] = useState<PolicyVersion | null>(null);
+  const [reading, setReading] = useState(false);
+  const lookupId = useRef(0);
+  const resetInspection = useCallback(() => {
+    lookupId.current++;
+    setInspected(null);
+    setReading(false);
+    setPendingChange(null);
+  }, []);
+  const inspect = async (version: string) => {
+    resetInspection();
+    if (!validVersion(version)) return;
+    const request = lookupId.current;
+    setLookup(version);
+    setReading(true);
+    setError(null);
+    try {
+      const result = await privacyGuardApi.policyVersion(version);
+      if (request !== lookupId.current) return;
+      const entry = history.find(item => item.version === version);
+      if (result.version !== version || result.document?.version !== version || !result.document.actions ||
+          !/^[a-f0-9]{64}$/.test(result.hash) || (entry && result.hash !== entry.hash)) {
+        setError('The stored version does not match the requested policy. Reload the history.');
+        return;
+      }
+      setInspected(result);
+    } catch (cause) {
+      if (cause instanceof PrivacyGuardApiError && cause.status === 401) { onSessionExpired(); return; }
+      if (request !== lookupId.current) return;
+      if (cause instanceof PrivacyGuardApiError && cause.status === 404) setError('Version not found. Check the exact version name.');
+      else handleError(cause, 'Unable to read this version.');
+    } finally {
+      if (request === lookupId.current) setReading(false);
+    }
+  };
   const dirty = useRef(false);
   const [taken, setTaken] = useState<string | null>(null);
   const readGeneration = useRef(0);
@@ -72,6 +110,7 @@ export function PolicyEditor({ canEdit, visible = true, onPolicyChanged, onSessi
 
   /** Reads the active policy. With keepDraft the operator's unpublished rules stay; only the server state is replaced. */
   const load = useCallback(async ({ keepDraft = false }: { keepDraft?: boolean } = {}): Promise<boolean> => {
+    resetInspection();
     const request = ++readGeneration.current;
     setPendingChange(null);
     setValidation(null);
@@ -103,13 +142,13 @@ export function PolicyEditor({ canEdit, visible = true, onPolicyChanged, onSessi
     } finally {
       if (request === readGeneration.current) setLoading(false);
     }
-  }, [handleError]);
+  }, [handleError, resetInspection]);
 
   useEffect(() => {
     setPendingChange(null);
     setValidation(null);
     if (visible) void load({ keepDraft: dirty.current });
-    return () => { readGeneration.current++; };
+    return () => { readGeneration.current++; lookupId.current++; };
   }, [visible, load]);
 
   const editable = Boolean(view && canEdit && view.managed && view.document);
@@ -301,16 +340,7 @@ export function PolicyEditor({ canEdit, visible = true, onPolicyChanged, onSessi
 
               <div className="policy-review" aria-live="polite">
                 <h3>Changes against version {view.version}</h3>
-                {changes.length === 0 ? <p className="card-copy">No rule changes yet.</p> : (
-                  <ul className="policy-diff">
-                    {changes.map((change) => (
-                      <li key={change.action} className={`policy-diff-${change.kind}`}>
-                        <strong>{change.action}</strong> {change.kind}
-                        {change.details.length > 0 && <ul>{change.details.map((detail) => <li key={detail}>{detail}</li>)}</ul>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <PolicyChanges changes={changes} />
                 {problems.map((problem) => <InlineNotice key={problem}>{problem}</InlineNotice>)}
                 {validation && (validation.valid
                   ? <div className="feedback feedback-success" role="status">Guard runtime accepts version {validation.version} (hash <PolicyHash hash={validation.hash} />).</div>
@@ -337,6 +367,42 @@ export function PolicyEditor({ canEdit, visible = true, onPolicyChanged, onSessi
       {view.managed && (
         <Surface aria-labelledby="policy-history-title">
           <SectionHeader eyebrow="Hash-chained by Guard runtime" title="Version history" titleId="policy-history-title" icon={<FileClock aria-hidden="true" />} />
+          {history.length === 50 && <p>Latest 50 changes</p>}
+          <div className="policy-version-row">
+            <label htmlFor="history-lookup">Exact version name</label>
+            <input className="policy-input" id="history-lookup" value={lookup} maxLength={64} disabled={busy}
+              onChange={event => { resetInspection(); setLookup(event.target.value); }} />
+            <Button disabled={busy || !validVersion(lookup)} onClick={() => void inspect(lookup)}>View version</Button>
+          </div>
+          {lookup && !validVersion(lookup) && <InlineNotice>Use up to 64 ASCII letters, digits or . _ : -.</InlineNotice>}
+          {reading && <p role="status">Reading version…</p>}
+          {inspected && <section aria-label="Stored policy">
+            <h3>Stored version {inspected.version}</h3>
+            <div>Hash <PolicyHash hash={inspected.hash} /></div>
+            {Object.entries(inspected.document.actions).map(([name, rule]) => (
+              <details key={name} className="technical-disclosure">
+                <summary>{name}</summary>
+                <p>Purpose: {rule.purpose}</p>
+                <p>Allowed fields: {JSON.stringify(rule.allowed_fields)}</p>
+                <p>Destination hosts: {JSON.stringify(rule.allowed_hosts)}</p>
+                <p>Private references: {JSON.stringify(rule.allowed_private_refs)}</p>
+                <p>Host required: {rule.requires_host ? 'Yes' : 'No'} · Human approval required: {rule.requires_human_authorization ? 'Yes' : 'No'}</p>
+              </details>
+            ))}
+            {view.document && <><h3>Differences from active version {view.version}</h3>
+              <PolicyChanges changes={diffPolicies(view.document, inspected.document)} /></>}
+            {editable && inspected.version !== view.version && pendingChange?.kind !== 'rollback' &&
+              <Button disabled={busy} onClick={() => setPendingChange({ kind: 'rollback', version: inspected.version })}>Restore inspected version</Button>}
+          </section>}
+          {editable && pendingChange?.kind === 'rollback' && pendingChange.version !== view.version && (
+            <div className="policy-confirm" role="group" aria-label={`Confirm roll back to version ${pendingChange.version}`}>
+                        <p><strong>Make version {pendingChange.version} active again?</strong> Approvals given under version {view.version} must be repeated.</p>
+                        <div className="agent-prompt-actions">
+                          <Button variant="primary" autoFocus onClick={() => void rollback(pendingChange.version)} disabled={busy}><RotateCcw aria-hidden="true" />Confirm roll back</Button>
+                          <Button variant="ghost" onClick={() => setPendingChange(null)} disabled={busy}>Cancel</Button>
+                        </div>
+                      </div>
+          )}
           {history.length === 0 ? <p className="card-copy">No versions recorded yet.</p> : (
             <ol className="policy-history">
               {history.map((entry) => {
@@ -350,19 +416,12 @@ export function PolicyEditor({ canEdit, visible = true, onPolicyChanged, onSessi
                       <strong>{OPERATION_LABEL[entry.operation] ?? entry.operation} <code>{entry.version}</code></strong>
                       <span><time dateTime={entry.timestamp}>{formatTime(entry.timestamp)}</time> · {entry.requestedBy ? `requested by ${entry.requestedBy}` : 'no requester recorded'} · via {callerLabel(entry.caller)}</span>
                     </div>
+                    <Button disabled={busy} onClick={() => void inspect(entry.version)}
+                      aria-label={`View version ${entry.version}, event ${entry.sequence}`}>View version</Button>
                     {canRollBack && !confirmingRollBack && (
-                      <Button onClick={() => setPendingChange({ kind: 'rollback', version: entry.version })} disabled={busy} aria-label={`Roll back to version ${entry.version}`}>
+                      <Button onClick={() => { resetInspection(); setPendingChange({ kind: 'rollback', version: entry.version }); }} disabled={busy} aria-label={`Roll back to version ${entry.version}`}>
                         <RotateCcw aria-hidden="true" />Roll back
                       </Button>
-                    )}
-                    {canRollBack && confirmingRollBack && (
-                      <div className="policy-confirm" role="group" aria-label={`Confirm roll back to version ${entry.version}`}>
-                        <p><strong>Make version {entry.version} active again?</strong> Approvals given under version {view.version} must be repeated.</p>
-                        <div className="agent-prompt-actions">
-                          <Button variant="primary" autoFocus onClick={() => void rollback(entry.version)} disabled={busy}><RotateCcw aria-hidden="true" />Confirm roll back</Button>
-                          <Button variant="ghost" onClick={() => setPendingChange(null)} disabled={busy}>Cancel</Button>
-                        </div>
-                      </div>
                     )}
                   </li>
                 );
