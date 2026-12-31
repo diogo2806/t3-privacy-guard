@@ -294,6 +294,15 @@ describe('PrivacyGuardDashboard incident selection', () => {
     expect(server.getDecision).not.toHaveBeenCalled();
   });
 
+  it('clears expired details when the full queue no longer contains the selection', async () => {
+    mockServer().incidentWorkspace.mockResolvedValueOnce(workspace(workspaceItem('inc-a', 'Alpha')));
+    render(<PrivacyGuardDashboard />);
+    await screen.findByText('Summary of Incident inc-a');
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByText('This incident is no longer active. Select another incident.');
+    expect(screen.queryByText('Summary of Incident inc-a')).not.toBeInTheDocument();
+  });
+
   it('refreshes the queue on demand and on a timer, but not while the tab is hidden', async () => {
     const server = mockServer();
     const setIntervalSpy = vi.spyOn(window, 'setInterval');
