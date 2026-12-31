@@ -238,6 +238,8 @@ the [EasyPanel guide](deploy/easypanel/README.md) walks through one concrete dep
 
 GET /api/system/status separates enterpriseCredentialConfigured from enterpriseReadyActions (null when unknown). Only private notification needs the verified profile.
 
+ANALYST can use New incident to POST title, severity, summary and source to /api/incidents using the operator session and CSRF. This records the case without invoking the agent or external intake.
+
 ## Repository
 
 | Path | Contents |

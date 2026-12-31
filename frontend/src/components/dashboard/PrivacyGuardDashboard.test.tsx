@@ -118,6 +118,21 @@ it('blocks execution on a failed read and retries using GET only', async () => {
   expect(send).not.toHaveBeenCalled();
 });
 
+it('saves a case without asking the model for a proposal', async () => {
+  const server = mockServer();
+  const save = vi.spyOn(privacyGuardApi, 'createIncident').mockResolvedValue(incident('manual', 'New case'));
+  render(<PrivacyGuardDashboard />);
+  await userEvent.click(await screen.findByRole('button', { name: 'New incident' }));
+  await userEvent.type(screen.getByLabelText('Title'), 'New case');
+  await userEvent.selectOptions(screen.getByLabelText('Severity'), 'HIGH');
+  await userEvent.type(screen.getByLabelText('Summary'), 'Review access');
+  await userEvent.type(screen.getByLabelText('Source'), 'Help desk');
+  await userEvent.click(screen.getByRole('button', { name: 'Save incident' }));
+  await screen.findByText('Summary of New case');
+  expect(save).toHaveBeenCalledOnce();
+  expect(server.analyzeAgent).not.toHaveBeenCalled();
+});
+
 describe('PrivacyGuardDashboard session', () => {
   it('reports a failed session check instead of offering sign-in, and recovers on retry', async () => {
     const server = mockServer();

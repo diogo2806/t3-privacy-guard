@@ -9,6 +9,7 @@ import {
   type BusinessImpactWindow,
   type ExecutionTraceEvent,
   type Incident,
+  type IncidentInput,
   type IncidentWorkspace,
   type IncidentWorkspaceItem,
   type OperatorSession,
@@ -16,6 +17,7 @@ import {
   type RemediationExecution,
   type SystemStatus,
 } from '../../services/privacyGuardApi';
+import { NewIncident } from '../incidents/NewIncident';
 import { Button } from '../ui/Button';
 import { ActionProposalPanel } from '../actions/ActionProposalPanel';
 import { AgentPromptPanel } from '../agent/AgentPromptPanel';
@@ -169,6 +171,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
   const canAnalyze = !roleBoundaryKnown || authorities.includes('ANALYST');
   const canReadPolicy = authorities.includes('POLICY_ADMIN') || authorities.includes('AUDITOR');
 
+  const [creating, setCreating] = useState(false);
   const [policyOpened, setPolicyOpened] = useState(false);
   const [view, setView] = useState<DashboardView>('demo');
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
@@ -586,6 +589,26 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
     setNotice(`${scenario.title} loaded with synthetic demo data. No API call or authorization has occurred yet.`);
   };
 
+  const saveIncident = (input: IncidentInput) => run(async () => {
+    const started = selectionGeneration.current;
+    const saved = await privacyGuardApi.createIncident(input);
+    setCreating(false);
+    if (!isCurrentSelection(started)) { await refreshWorkspace(); return; }
+    const generation = ++selectionGeneration.current;
+    clearIncidentRuntime();
+    setScenarioLinks(new Map());
+    setSelectedWorkspaceIncidentId(saved.id);
+    setIncidentDetailLoading(false);
+    setIncidentDetailError(null);
+    setIncident(saved);
+    try {
+      await Promise.all([refreshIncident(saved, undefined, generation), refreshWorkspace()]);
+      if (isCurrentSelection(generation)) setNotice('Incident saved. Review its details before proposing an action.');
+    } catch (cause) {
+      if (hasStatus(cause, 401) || isCurrentSelection(generation)) handleError(cause, 'Incident saved. Reopen the case to refresh its details.');
+    }
+  });
+
   const retryEvaluation = () => run(async () => {
     if (!incident || !selectedAction) return;
     const generation = selectionGeneration.current;
@@ -694,6 +717,9 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
               window={businessImpactWindow}
               onWindowChange={changeBusinessImpactWindow}
             />
+            {authorities.includes('ANALYST') && (creating
+              ? <NewIncident busy={busy} onCancel={() => setCreating(false)} onSave={saveIncident} />
+              : <Button disabled={busy} onClick={() => setCreating(true)}>New incident</Button>)}
             <IncidentWorkspaceQueue
               workspace={workspace}
               selectedIncidentId={selectedWorkspaceIncidentId}
@@ -720,7 +746,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
                   onAnalyzeInOpenIncident={(value) => void analyzeInOpenIncident(value)}
                 />
                 <AgentProposalPanel analysis={agentAnalysis} />
-                {!incidentDetailLoading && (!incident ? <EmptyState /> : <>
+                {!incidentDetailLoading && (!incident ? <EmptyState analyst={authorities.includes('ANALYST')} /> : <>
                   <IncidentSummary incident={incident} />
                   {showSafePath && <NextRequiredAction busy={busy} onAskAgent={askAgentForRemediation} />}
                   <div className="two-column"><ActionProposalPanel actions={actions} selectedActionId={selectedAction?.id ?? null} onSelect={selectAction} /><DecisionPanel decision={decision} /></div>
