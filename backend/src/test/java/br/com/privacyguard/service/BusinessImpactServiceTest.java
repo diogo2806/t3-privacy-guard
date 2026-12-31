@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import br.com.privacyguard.domain.DecisionType;
+import br.com.privacyguard.persistence.IncidentRepository;
 import br.com.privacyguard.persistence.ActionProposalEntity;
 import br.com.privacyguard.persistence.ActionProposalRepository;
 import br.com.privacyguard.persistence.PolicyDecisionEntity;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class BusinessImpactServiceTest {
+    private IncidentRepository incidents;
     private PolicyDecisionRepository decisions;
     private ActionProposalRepository actions;
     private RemediationExecutionRepository executions;
@@ -35,7 +37,9 @@ class BusinessImpactServiceTest {
         executions = mock(RemediationExecutionRepository.class);
         retention = new IncidentRetentionProperties();
         retention.setDays(7);
-        service = new BusinessImpactService(decisions, actions, executions, retention, new ObjectMapper());
+        incidents = mock(IncidentRepository.class);
+        when(incidents.findProjectedByExpiresAtAfter(any())).thenReturn(List.of(() -> "incident-1"));
+        service = new BusinessImpactService(incidents, decisions, actions, executions, retention, new ObjectMapper());
     }
 
     @Test
@@ -65,12 +69,17 @@ class BusinessImpactServiceTest {
         RemediationExecutionEntity failed = execution("execution-4", "action-4", now.minusSeconds(120));
         failed.markFailed("EXECUTION_DESTINATION_CHANGED", now.minusSeconds(30));
 
-        when(decisions.findByEvaluatedAtBetweenOrderByEvaluatedAtAsc(any(Instant.class), any(Instant.class)))
+        when(decisions.findByActionProposalIdInAndEvaluatedAtBetween(any(), any(Instant.class), any(Instant.class)))
             .thenReturn(List.of(denied, redacted));
-        when(executions.findByLastAttemptAtBetweenOrderByLastAttemptAtAsc(any(Instant.class), any(Instant.class)))
+        when(executions.findByActionProposalIdInAndLastAttemptAtBetween(any(), any(Instant.class), any(Instant.class)))
             .thenReturn(List.of(completedOne, completedTwo, unverified, failed));
-        when(actions.countByRemediationAuthorizedAtBetween(any(Instant.class), any(Instant.class))).thenReturn(3L);
-        when(actions.findAllById(any())).thenReturn(List.of(actionOne, actionTwo));
+        ActionProposalEntity third = action("action-3", now.minusSeconds(120));
+        List<ActionProposalEntity> approved = List.of(actionOne, actionTwo, third);
+        for (ActionProposalEntity item : approved) {
+            item.markEvaluated();
+            item.authorizeRemediation("ops", now);
+        }
+        when(actions.findByIncidentIdInOrderByCreatedAtAsc(any())).thenReturn(List.of(actionOne, actionTwo, third, action("action-4", now)));
 
         var impact = service.getImpact(BusinessImpactService.Window.RETAINED, now);
 
@@ -97,10 +106,9 @@ class BusinessImpactServiceTest {
     @Test
     void returnsNotObservedRatesAndLatenciesWhenThereIsNoDenominator() {
         Instant now = Instant.parse("2026-09-14T12:00:00Z");
-        when(decisions.findByEvaluatedAtBetweenOrderByEvaluatedAtAsc(any(Instant.class), any(Instant.class))).thenReturn(List.of());
-        when(executions.findByLastAttemptAtBetweenOrderByLastAttemptAtAsc(any(Instant.class), any(Instant.class))).thenReturn(List.of());
-        when(actions.countByRemediationAuthorizedAtBetween(any(Instant.class), any(Instant.class))).thenReturn(0L);
-        when(actions.findAllById(any())).thenReturn(List.of());
+        when(decisions.findByActionProposalIdInAndEvaluatedAtBetween(any(), any(Instant.class), any(Instant.class))).thenReturn(List.of());
+        when(executions.findByActionProposalIdInAndLastAttemptAtBetween(any(), any(Instant.class), any(Instant.class))).thenReturn(List.of());
+        when(actions.findByIncidentIdInOrderByCreatedAtAsc(any())).thenReturn(List.of());
 
         var impact = service.getImpact(BusinessImpactService.Window.HOURS_24, now);
 
@@ -116,10 +124,9 @@ class BusinessImpactServiceTest {
     void limitsRequestedWindowToConfiguredRetention() {
         Instant now = Instant.parse("2026-09-14T12:00:00Z");
         retention.setDays(3);
-        when(decisions.findByEvaluatedAtBetweenOrderByEvaluatedAtAsc(any(Instant.class), any(Instant.class))).thenReturn(List.of());
-        when(executions.findByLastAttemptAtBetweenOrderByLastAttemptAtAsc(any(Instant.class), any(Instant.class))).thenReturn(List.of());
-        when(actions.countByRemediationAuthorizedAtBetween(any(Instant.class), any(Instant.class))).thenReturn(0L);
-        when(actions.findAllById(any())).thenReturn(List.of());
+        when(decisions.findByActionProposalIdInAndEvaluatedAtBetween(any(), any(Instant.class), any(Instant.class))).thenReturn(List.of());
+        when(executions.findByActionProposalIdInAndLastAttemptAtBetween(any(), any(Instant.class), any(Instant.class))).thenReturn(List.of());
+        when(actions.findByIncidentIdInOrderByCreatedAtAsc(any())).thenReturn(List.of());
 
         var impact = service.getImpact(BusinessImpactService.Window.DAYS_7, now);
 
@@ -133,10 +140,9 @@ class BusinessImpactServiceTest {
         Instant now = Instant.parse("2026-09-14T12:00:00Z");
         PolicyDecisionEntity decision = decision("decision-1", "action-1", DecisionType.ALLOW, now.minusSeconds(10), "[]", "[]");
         ActionProposalEntity action = action("action-1", now);
-        when(decisions.findByEvaluatedAtBetweenOrderByEvaluatedAtAsc(any(Instant.class), any(Instant.class))).thenReturn(List.of(decision));
-        when(executions.findByLastAttemptAtBetweenOrderByLastAttemptAtAsc(any(Instant.class), any(Instant.class))).thenReturn(List.of());
-        when(actions.countByRemediationAuthorizedAtBetween(any(Instant.class), any(Instant.class))).thenReturn(0L);
-        when(actions.findAllById(any())).thenReturn(List.of(action));
+        when(decisions.findByActionProposalIdInAndEvaluatedAtBetween(any(), any(Instant.class), any(Instant.class))).thenReturn(List.of(decision));
+        when(executions.findByActionProposalIdInAndLastAttemptAtBetween(any(), any(Instant.class), any(Instant.class))).thenReturn(List.of());
+        when(actions.findByIncidentIdInOrderByCreatedAtAsc(any())).thenReturn(List.of(action));
 
         var impact = service.getImpact(BusinessImpactService.Window.RETAINED, now);
 
@@ -146,14 +152,25 @@ class BusinessImpactServiceTest {
     @Test
     void failsInsteadOfInventingAFieldCountWhenStoredPolicyJsonIsCorrupt() {
         Instant now = Instant.parse("2026-09-14T12:00:00Z");
+        when(actions.findByIncidentIdInOrderByCreatedAtAsc(any())).thenReturn(List.of(action("action-1", now)));
         PolicyDecisionEntity corrupt = decision("decision-1", "action-1", DecisionType.REDACT, now.minusSeconds(10), "not-json", "[]");
-        when(decisions.findByEvaluatedAtBetweenOrderByEvaluatedAtAsc(any(Instant.class), any(Instant.class))).thenReturn(List.of(corrupt));
-        when(executions.findByLastAttemptAtBetweenOrderByLastAttemptAtAsc(any(Instant.class), any(Instant.class))).thenReturn(List.of());
-        when(actions.countByRemediationAuthorizedAtBetween(any(Instant.class), any(Instant.class))).thenReturn(0L);
+        when(decisions.findByActionProposalIdInAndEvaluatedAtBetween(any(), any(Instant.class), any(Instant.class))).thenReturn(List.of(corrupt));
+        when(executions.findByActionProposalIdInAndLastAttemptAtBetween(any(), any(Instant.class), any(Instant.class))).thenReturn(List.of());
 
         assertThatThrownBy(() -> service.getImpact(BusinessImpactService.Window.RETAINED, now))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("policy minimization metadata");
+    }
+
+    @Test
+    void excludesExpiredIncidentsBeforePurge() {
+        Instant now = Instant.parse("2026-09-14T12:00:00Z");
+        when(incidents.findProjectedByExpiresAtAfter(now)).thenReturn(List.of());
+        var result = service.getImpact(BusinessImpactService.Window.RETAINED, now);
+        assertThat(result.blockedRatePct()).isNull();
+        assertThat(result.verifiedCompletionRatePct()).isNull();
+        assertThat(result.humanAuthorizedRemediations()).isZero();
+        org.mockito.Mockito.verifyNoInteractions(actions, executions, decisions);
     }
 
     @Test
