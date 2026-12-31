@@ -69,6 +69,16 @@ describe('policyDraft', () => {
     expect(diffPolicies(POLICY, fromDraft(draft))).toEqual([]);
   });
 
+  it('preserves non-ASCII case and follows Unicode White_Space', () => {
+    const draft = toDraft(POLICY);
+    draft.actions[0].purpose = '\u0085INCIDENT-NOTIFICATION\u00a0';
+    expect(diffPolicies(POLICY, fromDraft(draft))).toEqual([]);
+    draft.actions[0].purpose = 'É';
+    const first = fromDraft(draft);
+    draft.actions[0].purpose = 'é';
+    expect(diffPolicies(first, fromDraft(draft))).toHaveLength(1);
+  });
+
   it('flags drafts the runtime would reject for obvious reasons', () => {
     const draft = toDraft(POLICY);
     expect(draftProblems(draft)).toEqual([]);

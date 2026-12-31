@@ -32,8 +32,16 @@ function nextKey(): string {
   return `draft-action-${draftKey}`;
 }
 
+function contractTrim(value: string): string {
+  return value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
+}
+
+function canonicalText(value: string): string {
+  return contractTrim(value).replace(/[A-Z]/g, letter => letter.toLowerCase());
+}
+
 export function splitList(value: string): string[] {
-  return value.split(/[\n,]/).map((item) => item.trim()).filter(Boolean);
+  return value.split(/[\n,]/).map((item) => contractTrim(item)).filter(Boolean);
 }
 
 export function toDraft(document: PolicyDocument, version = suggestNextVersion(document.version)): PolicyDraft {
@@ -58,10 +66,10 @@ export function emptyDraftAction(): DraftAction {
 
 /** Guard runtime normalizes and sorts on its side; this only shapes the document it validates. */
 export function fromDraft(draft: PolicyDraft): PolicyDocument {
-  const actions: Record<string, PolicyActionRule> = {};
+  const actions: Record<string, PolicyActionRule> = Object.create(null);
   for (const action of draft.actions) {
-    actions[action.name.trim()] = {
-      purpose: action.purpose.trim(),
+    actions[contractTrim(action.name)] = {
+      purpose: contractTrim(action.purpose),
       allowed_fields: action.fields.map(field => field.value),
       allowed_hosts: action.requiresHost ? splitList(action.hosts) : [],
       allowed_private_refs: action.verifiedEmail ? [VERIFIED_EMAIL] : [],
@@ -76,10 +84,11 @@ export function fromDraft(draft: PolicyDraft): PolicyDocument {
 export function draftProblems(draft: PolicyDraft): string[] {
   const problems: string[] = [];
   if (!draft.version.trim()) problems.push('Give the new version a name.');
-  const names = draft.actions.map((action) => action.name.trim());
+  const names = draft.actions.map((action) => contractTrim(action.name));
   if (names.some((name) => !name)) problems.push('Every action needs a name.');
+  if (names.some(name => canonicalText(name) !== name)) problems.push('Use lowercase ASCII letters for action names.');
   if (new Set(names).size !== names.length) problems.push('Action names must be unique.');
-  if (draft.actions.some(action => action.fields.some(field => !field.value.trim()))) problems.push('Enter a field name or remove the empty field.');
+  if (draft.actions.some(action => action.fields.some(field => !contractTrim(field.value)))) problems.push('Enter a field name or remove the empty field.');
   if (draft.actions.length === 0) problems.push('The policy needs at least one action.');
   return problems;
 }
@@ -94,7 +103,7 @@ function listChanges(label: string, before: string[], after: string[]): string[]
 }
 
 function normalizedList(values: string[]): string[] {
-  return [...new Set(values.map((value) => value.trim().toLowerCase()).filter(Boolean))].sort();
+  return [...new Set(values.map((value) => canonicalText(value)).filter(Boolean))].sort();
 }
 
 export function diffPolicies(current: PolicyDocument, candidate: PolicyDocument): PolicyActionDiff[] {
@@ -107,7 +116,7 @@ export function diffPolicies(current: PolicyDocument, candidate: PolicyDocument)
     if (before && !after) { diffs.push({ action: name, kind: 'removed', details: [] }); continue; }
     if (!before || !after) continue;
     const details = [
-      ...(before.purpose.trim().toLowerCase() !== after.purpose.trim().toLowerCase() ? [`purpose: ${before.purpose} → ${after.purpose}`] : []),
+      ...(canonicalText(before.purpose) !== canonicalText(after.purpose) ? [`purpose: ${before.purpose} → ${after.purpose}`] : []),
       ...listChanges('fields', normalizedList(before.allowed_fields), normalizedList(after.allowed_fields)),
       ...listChanges('hosts', normalizedList(before.allowed_hosts), normalizedList(after.allowed_hosts)),
       ...listChanges('private references', normalizedList(before.allowed_private_refs), normalizedList(after.allowed_private_refs)),
