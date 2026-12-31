@@ -197,18 +197,21 @@ export class PrivacyGuardApiError extends Error {
     readonly retryAfterSeconds?: number,
     readonly kind: PrivacyGuardApiErrorKind = 'http',
     readonly title?: string,
+    readonly code?: string,
   ) { super(message); this.name = 'PrivacyGuardApiError'; }
 }
 
 async function httpError(response: Response): Promise<PrivacyGuardApiError> {
   let message = `Request failed with status ${response.status}.`;
   let title: string | undefined;
+  let code: string | undefined;
   try {
-    const problem = await response.json() as { detail?: string; title?: string; error?: string };
+    const problem = await response.json() as { detail?: string; title?: string; error?: string; code?: string };
     message = problem.detail || problem.title || problem.error || message;
     title = problem.title || undefined;
+    if (typeof problem.code === 'string') code = problem.code;
   } catch { /* Keep sanitized generic status message. */ }
-  return new PrivacyGuardApiError(message, response.status, retryAfterSeconds(response), 'http', title);
+  return new PrivacyGuardApiError(message, response.status, retryAfterSeconds(response), 'http', title, code);
 }
 
 function retryAfterSeconds(response: Response): number | undefined {
