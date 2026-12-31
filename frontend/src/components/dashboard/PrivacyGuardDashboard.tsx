@@ -172,7 +172,8 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
   const [view, setView] = useState<DashboardView>('demo');
   const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
   const [selectedScenarioId, setSelectedScenarioId] = useState(DEFAULT_ENTERPRISE_SCENARIO.id);
-  const [incidentScenarioId, setIncidentScenarioId] = useState<string | null>(null);
+  const [scenarioLinks, setScenarioLinks] = useState<Map<string, string>>(() => new Map());
+  const linkKey = (item: ActionProposal) => JSON.stringify([item.incidentId, item.id]);
   const [prompt, setPrompt] = useState(DEFAULT_ENTERPRISE_SCENARIO.prompt);
   const [promptPrivacyError, setPromptPrivacyError] = useState<string | null>(null);
   const [incident, setIncident] = useState<Incident | null>(null);
@@ -212,6 +213,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
   busyRef.current = busy;
 
   const selectedScenario = ENTERPRISE_SCENARIOS.find((scenario) => scenario.id === selectedScenarioId) ?? DEFAULT_ENTERPRISE_SCENARIO;
+  const incidentScenarioId = selectedAction ? scenarioLinks.get(linkKey(selectedAction)) : undefined;
   const incidentScenario = incidentScenarioId ? (ENTERPRISE_SCENARIOS.find((scenario) => scenario.id === incidentScenarioId) ?? null) : null;
   // A scenario describes its own prompt only. Once the text is edited, the result is not labeled with that scenario.
   const promptMatchesScenario = prompt.trim() === selectedScenario.prompt.trim();
@@ -261,7 +263,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
         selectionGeneration.current++;
         clearIncidentRuntime();
         setSelectedWorkspaceIncidentId(null);
-        setIncidentScenarioId(null);
+        setScenarioLinks(new Map());
         setIncidentDetailLoading(false);
         setIncidentDetailError(null);
         setError(null);
@@ -355,7 +357,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
             clearIncidentRuntime();
             setIncidentDetailLoading(false);
             setSelectedWorkspaceIncidentId(null);
-            setIncidentScenarioId(null);
+            setScenarioLinks(new Map());
             setNotice('This incident is no longer active.');
             await refreshWorkspace();
             return;
@@ -400,7 +402,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
     const generation = selectionGeneration.current + 1;
     selectionGeneration.current = generation;
     setSelectedWorkspaceIncidentId(item.id);
-    setIncidentScenarioId(null);
+    setScenarioLinks(new Map());
     setIncidentDetailLoading(true);
     setIncidentDetailError(null);
     setError(null);
@@ -413,6 +415,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
       setIncident(currentIncident);
       await refreshIncident(currentIncident, item.latestActionId ?? undefined, generation);
     } catch (cause) {
+      if (hasStatus(cause, 401)) { onSessionExpired(); return; }
       if (!isCurrentSelection(generation)) return;
       clearIncidentRuntime();
       if (hasStatus(cause, 401)) {
@@ -456,16 +459,20 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
   }, [refreshWorkspace]);
 
   const run = async (operation: () => Promise<void>) => {
+    const started = selectionGeneration.current;
     setBusy(true); setError(null); setNotice(null); setPromptPrivacyError(null);
-    try { await operation(); } catch (cause) { handleError(cause, 'The operation could not be completed safely.'); } finally { setBusy(false); }
+    try { await operation(); } catch (cause) {
+      if (hasStatus(cause, 401) || isCurrentSelection(started)) handleError(cause, 'The operation could not be completed safely.');
+    } finally { setBusy(false); }
   };
 
   /** A prompt refused by the prompt guard is reported next to the prompt; every other failure goes to the banner. */
   const requestAnalysis = async (request: () => Promise<AgentAnalysis>): Promise<AgentAnalysis | null> => {
+    const started = selectionGeneration.current;
     try { return await request(); }
     catch (cause) {
       if (cause instanceof PrivacyGuardApiError && cause.status === 422 && cause.title === SENSITIVE_PROMPT_TITLE) {
-        setPromptPrivacyError(cause.message);
+        if (isCurrentSelection(started)) setPromptPrivacyError(cause.message);
         return null;
       }
       throw cause;
@@ -475,7 +482,15 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
   const showAnalysis = async (result: AgentAnalysis, generation: number, addedToOpenIncident: boolean) => {
     setAgentAnalysis(result); setRemediationExecution(null); setExecutionRead('loading'); setExecutionTrace([]);
     setIncident(result.incident); setSelectedAction(result.action); setDecision(result.decision);
-    await Promise.all([refreshIncident(result.incident, result.action.id, generation), refreshBusinessImpact(), refreshWorkspace()]);
+    try {
+      await Promise.all([refreshIncident(result.incident, result.action.id, generation), refreshBusinessImpact(), refreshWorkspace()]);
+    } catch (cause) {
+      if (hasStatus(cause, 401) || isCurrentSelection(generation)) {
+        setExecutionRead('error');
+        handleError(cause, 'Reopen this incident to refresh the saved proposal.');
+      }
+      return;
+    }
     if (isCurrentSelection(generation)) setNotice(analysisNotice(result, addedToOpenIncident));
   };
 
@@ -494,7 +509,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
     selectionGeneration.current = generation;
     setSelectedWorkspaceIncidentId(result.incident.id);
     setIncidentDetailError(null);
-    setIncidentScenarioId(scenarioOfPrompt);
+    setScenarioLinks(scenarioOfPrompt ? new Map([[linkKey(result.action), scenarioOfPrompt]]) : new Map());
     await showAnalysis(result, generation, false);
   });
 
@@ -509,7 +524,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
       if (hasStatus(cause, 401)) { onSessionExpired(); return; }
       if (!isCurrentSelection(generation)) return;
       setAgentAnalysis(null);
-      setIncidentScenarioId(null);
+      setScenarioLinks(new Map());
       setDecision(null);
       setRemediationExecution(null);
       setExecutionTrace([]);
@@ -537,7 +552,11 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
       await Promise.all([refreshWorkspace(), refreshBusinessImpact()]);
       return;
     }
-    await showAnalysis(result, generation, true);
+    if (incidentScenario && currentPrompt.trim() === incidentScenario.remediationPrompt?.trim()) {
+      setScenarioLinks(previous => new Map(previous).set(linkKey(result.action), incidentScenario.id));
+    }
+    const next = ++selectionGeneration.current;
+    await showAnalysis(result, next, true);
   });
 
   const askAgentForRemediation = () => {
@@ -547,7 +566,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
   const selectScenario = (scenario: EnterpriseScenarioDefinition) => {
     selectionGeneration.current += 1;
     setSelectedScenarioId(scenario.id);
-    setIncidentScenarioId(null);
+    setScenarioLinks(new Map());
     setSelectedWorkspaceIncidentId(null);
     setIncidentDetailError(null);
     setIncidentDetailLoading(false);
@@ -601,6 +620,8 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
   const selectAction = (action: ActionProposal) => {
     const generation = selectionGeneration.current + 1;
     selectionGeneration.current = generation;
+    setNotice(null);
+    setPromptPrivacyError(null);
     setSelectedAction(action);
     setAgentAnalysis(null);
     setDecision(null);
