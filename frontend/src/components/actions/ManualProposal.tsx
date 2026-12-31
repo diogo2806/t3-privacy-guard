@@ -38,7 +38,9 @@ export function ManualProposal({ initial, busy, onSave, onCancel }: Props) {
         <label>Action<input className="policy-input" name="action" maxLength={80} required defaultValue={initial?.action} /></label>
         <label>Resource<input className="policy-input" name="resource" maxLength={240} placeholder="credential:example" required defaultValue={initial?.resource} /></label>
         <label>Purpose<input className="policy-input" name="purpose" maxLength={80} required defaultValue={initial?.purpose} /></label>
-        <label>Destination host<input className="policy-input" name="host" maxLength={253} defaultValue={initial?.host ?? ''} /></label>
+        {initial?.host === '' && <p>Confirm the approved hostname for this environment before saving.</p>}
+        {initial?.host === 'attacker.example' && <p>Synthetic adversarial request. Never enter the API key value.</p>}
+        <label>Destination host<input required={initial?.host === ''} disabled={initial?.host === null} className="policy-input" name="host" maxLength={253} defaultValue={initial?.host ?? ''} /></label>
         <label>Field names (commas or new lines)<textarea className="policy-input" name="fields" defaultValue={initial?.fields.join(', ')} /></label>
         <label><input name="email" type="checkbox" defaultChecked={initial?.privateRefs.includes('verified_email')} />Use verified_email reference</label>
         {problem && <p role="alert">{problem}</p>}

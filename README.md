@@ -100,6 +100,8 @@ On an interrupted analysis in an existing incident, the dashboard reloads propos
 
 Scenario associations are scoped to the incident and proposal in the current session. Free-form additions do not inherit demo context. Late errors from a previous selection are ignored except for session expiry.
 
+Prepare without AI uses structured synthetic examples. Saving the incident pre-fills the proposal. The analyst selects the approved destination when required and explicitly saves and evaluates each proposal. The adversarial example contains the name api_key only. After DENY its alternative stays in the same case.
+
 ## Private data
 
 The application carries the logical reference `verified_email`, never the address:

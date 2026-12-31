@@ -5,6 +5,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { EnterpriseScenarioCatalog } from './EnterpriseScenarioCatalog';
 import { ENTERPRISE_SCENARIOS } from './scenarioDefinitions';
 
+it('prepares four structured examples and keeps private values out of them', () => {
+  expect(ENTERPRISE_SCENARIOS.map(item => item.manual.action)).toEqual(ENTERPRISE_SCENARIOS.map(item => item.technicalAction));
+  expect(ENTERPRISE_SCENARIOS.find(item => item.id === 'credential-compromised')?.alternative?.fields).not.toContain('api_key');
+  expect(ENTERPRISE_SCENARIOS.find(item => item.id === 'notify-security-contact')?.manual.privateRefs).toEqual(['verified_email']);
+});
+
 describe('EnterpriseScenarioCatalog', () => {
   it('renders all four business scenarios without presenting them as authorization', () => {
     render(<EnterpriseScenarioCatalog selectedId="credential-compromised" busy={false} onSelect={vi.fn()} />);

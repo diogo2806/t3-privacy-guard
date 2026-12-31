@@ -173,6 +173,8 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
   const canAnalyze = !roleBoundaryKnown || authorities.includes('ANALYST');
   const canReadPolicy = authorities.includes('POLICY_ADMIN') || authorities.includes('AUDITOR');
 
+  const [preparedCase, setPreparedCase] = useState<EnterpriseScenarioDefinition | null>(null);
+  const [preparedAction, setPreparedAction] = useState<{ scenario: EnterpriseScenarioDefinition; alternative: boolean } | null>(null);
   const [proposing, setProposing] = useState(false);
   const [creating, setCreating] = useState(false);
   const [policyOpened, setPolicyOpened] = useState(false);
@@ -235,6 +237,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
 
   const clearIncidentRuntime = useCallback(() => {
     setProposing(false);
+    setPreparedAction(null);
     setIncident(null);
     setActions([]);
     setSelectedAction(null);
@@ -581,6 +584,8 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
 
   const selectScenario = (scenario: EnterpriseScenarioDefinition) => {
     selectionGeneration.current += 1;
+    setCreating(false);
+    setPreparedCase(null);
     setSelectedScenarioId(scenario.id);
     setScenarioLinks(new Map());
     setSelectedWorkspaceIncidentId(null);
@@ -605,6 +610,11 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
     setIncidentDetailLoading(false);
     setIncidentDetailError(null);
     setIncident(saved);
+    if (preparedCase) {
+      setPreparedAction({ scenario: preparedCase, alternative: false });
+      setPreparedCase(null);
+      setProposing(true);
+    }
     try {
       await Promise.all([refreshIncident(saved, undefined, generation), refreshWorkspace()]);
       if (isCurrentSelection(generation)) setNotice('Incident saved. Review its details before proposing an action.');
@@ -644,6 +654,18 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
     }
     if (!isCurrentSelection(generation)) { await refreshWorkspace(); return; }
     const next = ++selectionGeneration.current;
+    if (preparedAction) {
+      const { scenario, alternative } = preparedAction;
+      const template = alternative ? scenario.alternative : scenario.manual;
+      if (template && template.action === input.action && template.resource === input.resource && template.purpose === input.purpose
+          && (template.host === '' || template.host === input.host)
+          && JSON.stringify(template.fields) === JSON.stringify(input.fields)
+          && JSON.stringify(template.privateRefs) === JSON.stringify(input.privateRefs)) {
+        const key = linkKey(saved);
+        setScenarioLinks(previous => new Map(previous).set(key, scenario.id));
+      }
+    }
+    setPreparedAction(null);
     setProposing(false);
     setAgentAnalysis(null);
     setSelectedAction(saved);
@@ -769,8 +791,10 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
               onWindowChange={changeBusinessImpactWindow}
             />
             {authorities.includes('ANALYST') && (creating
-              ? <NewIncident busy={busy} onCancel={() => setCreating(false)} onSave={saveIncident} />
-              : <Button disabled={busy} onClick={() => setCreating(true)}>New incident</Button>)}
+              ? <NewIncident key={preparedCase?.id ?? 'blank'} initial={preparedCase ? {
+                  title: preparedCase.title, severity: 'HIGH', summary: preparedCase.description, source: 'Synthetic scenario',
+                } : undefined} busy={busy} onCancel={() => setCreating(false)} onSave={saveIncident} />
+              : <Button disabled={busy} onClick={() => { setPreparedCase(null); setCreating(true); }}>New incident</Button>)}
             <IncidentWorkspaceQueue
               workspace={workspace}
               selectedIncidentId={selectedWorkspaceIncidentId}
@@ -785,6 +809,11 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
             <div className="dashboard-grid">
               <div className="dashboard-main">
                 <EnterpriseScenarioCatalog selectedId={selectedScenarioId} busy={busy} onSelect={selectScenario} />
+                {authorities.includes('ANALYST') && <Button disabled={busy || creating} onClick={() => {
+                  setPreparedCase(selectedScenario);
+                  setCreating(true);
+                  setNotice('Review New incident above. Saving the case will prepare a separate proposal for review.');
+                }}>Prepare without AI</Button>}
                 <AgentPromptPanel
                   busy={busy}
                   prompt={prompt}
@@ -802,8 +831,16 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
                   {showSafePath && <NextRequiredAction busy={busy} onAskAgent={askAgentForRemediation} />}
                   <div className="two-column"><ActionProposalPanel actions={actions} selectedActionId={selectedAction?.id ?? null} onSelect={selectAction}>
                     {authorities.includes('ANALYST') && (proposing
-                      ? <ManualProposal key={incident.id} busy={busy} onSave={saveProposal} onCancel={() => setProposing(false)} />
-                      : <Button disabled={busy} onClick={() => setProposing(true)}>New proposal</Button>)}
+                      ? <ManualProposal initial={preparedAction?.alternative ? preparedAction.scenario.alternative : preparedAction?.scenario.manual}
+                        key={incident.id} busy={busy} onSave={saveProposal} onCancel={() => setProposing(false)} />
+                      : <Button disabled={busy} onClick={() => { setPreparedAction(null); setProposing(true); }}>New proposal</Button>)}
+                    {authorities.includes('ANALYST') && !proposing && decision?.decision === 'DENY' && incidentScenario?.alternative &&
+                      selectedAction?.host === incidentScenario.manual.host && (
+                      <Button disabled={busy} onClick={() => {
+                        setPreparedAction({ scenario: incidentScenario, alternative: true });
+                        setProposing(true);
+                      }}>Prepare minimum proposal</Button>
+                    )}
                   </ActionProposalPanel><DecisionPanel decision={decision} /></div>
                   {!uncertain && <RemediationPanel session={session} action={selectedAction} decision={decision} execution={remediationExecution} busy={busy} onAuthorize={() => void authorize()} onExecute={() => void execute()} onVerify={() => void verifyExternalState()} />}
                 </>)}
