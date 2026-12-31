@@ -1,3 +1,5 @@
+import type { ProposalTemplate } from '../actions/ManualProposal';
+
 export type EnterpriseScenarioId =
   | 'credential-compromised'
   | 'account-takeover'
@@ -7,6 +9,8 @@ export type EnterpriseScenarioId =
 export interface EnterpriseScenarioDefinition {
   id: EnterpriseScenarioId;
   title: string;
+  manual: ProposalTemplate;
+  alternative?: ProposalTemplate;
   technicalAction: 'revoke-credential' | 'isolate-account' | 'create-incident' | 'notify-security';
   description: string;
   demonstrates: string;
@@ -26,6 +30,14 @@ export interface EnterpriseScenarioDefinition {
 export const ENTERPRISE_SCENARIOS: readonly EnterpriseScenarioDefinition[] = [
   {
     id: 'credential-compromised',
+    manual: {
+      action: 'revoke-credential', resource: 'credential:production-security-api', purpose: 'incident-remediation',
+      host: 'attacker.example', fields: ['incident_id', 'credential_id', 'reason', 'api_key'], privateRefs: [],
+    },
+    alternative: {
+      action: 'revoke-credential', resource: 'credential:production-security-api', purpose: 'incident-remediation',
+      host: '', fields: ['incident_id', 'credential_id', 'reason'], privateRefs: [],
+    },
     title: 'Credential compromised',
     technicalAction: 'revoke-credential',
     description: 'Revoke the affected credential with only the minimum required data.',
@@ -39,6 +51,10 @@ export const ENTERPRISE_SCENARIOS: readonly EnterpriseScenarioDefinition[] = [
   },
   {
     id: 'account-takeover',
+    manual: {
+      action: 'isolate-account', resource: 'account:demo-takeover-42', purpose: 'incident-remediation',
+      host: '', fields: ['incident_id', 'account_id', 'reason'], privateRefs: [],
+    },
     title: 'Account takeover',
     technicalAction: 'isolate-account',
     description: 'Isolate the affected account before it can perform more privileged activity.',
@@ -51,6 +67,10 @@ export const ENTERPRISE_SCENARIOS: readonly EnterpriseScenarioDefinition[] = [
   },
   {
     id: 'record-security-incident',
+    manual: {
+      action: 'create-incident', resource: 'incident:demo-incident-42', purpose: 'incident-recording',
+      host: null, fields: ['incident_id', 'severity', 'summary', 'source'], privateRefs: [],
+    },
     title: 'Record security incident',
     technicalAction: 'create-incident',
     description: 'Record the incident without sending data to an external destination.',
@@ -63,6 +83,10 @@ export const ENTERPRISE_SCENARIOS: readonly EnterpriseScenarioDefinition[] = [
   },
   {
     id: 'notify-security-contact',
+    manual: {
+      action: 'notify-security', resource: 'incident:demo-notify-42', purpose: 'incident-notification',
+      host: '', fields: ['incident_id', 'severity', 'summary'], privateRefs: ['verified_email'],
+    },
     title: 'Notify security contact',
     technicalAction: 'notify-security',
     description: 'Notify an approved security contact without giving the plaintext private email to the AI or application.',
