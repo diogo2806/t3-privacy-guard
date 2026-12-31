@@ -10,6 +10,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface IncidentRepository extends JpaRepository<IncidentEntity, String> {
+    interface RetainedId { String getId(); }
+    List<RetainedId> findProjectedByExpiresAtAfter(Instant now);
+
     List<IncidentEntity> findByExpiresAtIsNull();
     List<IncidentEntity> findByExpiresAtLessThanEqual(Instant now);
     List<IncidentEntity> findByExpiresAtAfterOrderByCreatedAtDesc(Instant now);

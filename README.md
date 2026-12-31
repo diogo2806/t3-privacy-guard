@@ -164,6 +164,8 @@ Server logs carry `[trace=<id>]`, the same id returned in the `X-Trace-Id` respo
 
 `GET /api/business-impact?window=retained|24h|7d` reports measured outcomes only: blocked rate, verified completion rate, median decision and verified-outcome latency, redacted field counts. Missing data is shown as not observed, never as zero, and nothing is converted into money.
 
+Impact includes only incidents with expiresAt strictly after the observation time. Evaluation, authorization and last execution attempt use inclusive window bounds. Cleanup timing does not affect counters or latency samples.
+
 ## Running
 
 With Docker (two containers, backend and frontend):

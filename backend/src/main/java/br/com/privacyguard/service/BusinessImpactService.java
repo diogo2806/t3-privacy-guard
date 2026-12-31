@@ -3,6 +3,7 @@ package br.com.privacyguard.service;
 import br.com.privacyguard.api.BusinessImpactModels.BusinessImpactResponse;
 import br.com.privacyguard.domain.DecisionType;
 import br.com.privacyguard.domain.RemediationStatus;
+import br.com.privacyguard.persistence.IncidentRepository;
 import br.com.privacyguard.persistence.ActionProposalEntity;
 import br.com.privacyguard.persistence.ActionProposalRepository;
 import br.com.privacyguard.persistence.PolicyDecisionEntity;
@@ -17,11 +18,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -29,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class BusinessImpactService {
+    private final IncidentRepository incidents;
     private final PolicyDecisionRepository decisions;
     private final ActionProposalRepository actions;
     private final RemediationExecutionRepository executions;
@@ -36,12 +36,14 @@ public class BusinessImpactService {
     private final ObjectMapper mapper;
 
     public BusinessImpactService(
+        IncidentRepository incidents,
         PolicyDecisionRepository decisions,
         ActionProposalRepository actions,
         RemediationExecutionRepository executions,
         IncidentRetentionProperties retentionProperties,
         ObjectMapper mapper
     ) {
+        this.incidents = incidents;
         this.decisions = decisions;
         this.actions = actions;
         this.executions = executions;
@@ -56,9 +58,25 @@ public class BusinessImpactService {
 
     BusinessImpactResponse getImpact(Window window, Instant now) {
         Coverage coverage = coverage(window, now);
-        List<PolicyDecisionEntity> observedDecisions = decisions.findByEvaluatedAtBetweenOrderByEvaluatedAtAsc(coverage.from(), coverage.to());
-        List<RemediationExecutionEntity> observedExecutions = executions.findByLastAttemptAtBetweenOrderByLastAttemptAtAsc(coverage.from(), coverage.to());
-        long humanAuthorized = actions.countByRemediationAuthorizedAtBetween(coverage.from(), coverage.to());
+        List<String> retainedIds = incidents.findProjectedByExpiresAtAfter(now).stream()
+            .map(IncidentRepository.RetainedId::getId).toList();
+        List<ActionProposalEntity> retained = new ArrayList<>();
+        for (int start = 0; start < retainedIds.size(); start += 500) {
+            retained.addAll(actions.findByIncidentIdInOrderByCreatedAtAsc(
+                retainedIds.subList(start, Math.min(start + 500, retainedIds.size()))));
+        }
+        Map<String, ActionProposalEntity> actionById = retained.stream()
+            .collect(Collectors.toMap(ActionProposalEntity::getId, Function.identity()));
+        List<PolicyDecisionEntity> observedDecisions = new ArrayList<>();
+        List<RemediationExecutionEntity> observedExecutions = new ArrayList<>();
+        List<String> ids = List.copyOf(actionById.keySet());
+        for (int start = 0; start < ids.size(); start += 500) {
+            List<String> batch = ids.subList(start, Math.min(start + 500, ids.size()));
+            observedDecisions.addAll(decisions.findByActionProposalIdInAndEvaluatedAtBetween(batch, coverage.from(), coverage.to()));
+            observedExecutions.addAll(executions.findByActionProposalIdInAndLastAttemptAtBetween(batch, coverage.from(), coverage.to()));
+        }
+        long humanAuthorized = retained.stream().map(ActionProposalEntity::getRemediationAuthorizedAt)
+            .filter(time -> time != null && !time.isBefore(coverage.from()) && !time.isAfter(coverage.to())).count();
 
         long evaluated = observedDecisions.size();
         long denied = observedDecisions.stream().filter(item -> item.getDecision() == DecisionType.DENY).count();
@@ -70,14 +88,6 @@ public class BusinessImpactService {
         long unverified = observedExecutions.stream().filter(item -> item.getStatus() == RemediationStatus.UNVERIFIED).count();
         long failed = observedExecutions.stream().filter(item -> item.getStatus() == RemediationStatus.FAILED).count();
         long finalized = completed + unverified + failed;
-
-        Set<String> actionIds = new LinkedHashSet<>();
-        observedDecisions.forEach(item -> actionIds.add(item.getActionProposalId()));
-        observedExecutions.stream()
-            .filter(item -> item.getStatus() == RemediationStatus.COMPLETED)
-            .forEach(item -> actionIds.add(item.getActionProposalId()));
-        Map<String, ActionProposalEntity> actionById = actions.findAllById(actionIds).stream()
-            .collect(Collectors.toMap(ActionProposalEntity::getId, Function.identity()));
 
         List<Long> decisionLatencies = new ArrayList<>();
         for (PolicyDecisionEntity decision : observedDecisions) {
