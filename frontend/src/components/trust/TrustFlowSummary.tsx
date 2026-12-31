@@ -7,7 +7,7 @@ import type {
   SystemStatus,
 } from '../../services/privacyGuardApi';
 import { refusalExplanation } from '../remediation/failureCodes';
-import { executionBlock, hasProtectedExecutor, humanAuthorizationReason, humanAuthorizationState, isExecutableDecision, isHumanAuthorized, type HumanAuthorizationState } from '../remediation/remediationRules';
+import { forAction, executionBlock, hasProtectedExecutor, humanAuthorizationReason, humanAuthorizationState, isExecutableDecision, isHumanAuthorized, type HumanAuthorizationState } from '../remediation/remediationRules';
 import { Button } from '../ui/Button';
 
 interface Props {
@@ -191,7 +191,8 @@ function resultMessage(decision: PolicyDecision | null, selectedAction: ActionPr
   return 'Independent read-back verified the external state. Remediation is COMPLETED.';
 }
 
-export function TrustFlowSummary({ agentAnalysis, decision, selectedAction, remediationExecution, systemStatus, statusLoading, busy = false, onRetryEvaluation }: Props) {
+export function TrustFlowSummary({ agentAnalysis, decision, selectedAction, remediationExecution, systemStatus: aggregate, statusLoading, busy = false, onRetryEvaluation }: Props) {
+  const systemStatus = forAction(aggregate, selectedAction);
   const steps = trustSteps(agentAnalysis, decision, selectedAction, remediationExecution, systemStatus);
   const proposalReceived = Boolean(agentAnalysis || selectedAction);
   const readiness = readinessState(systemStatus, statusLoading);

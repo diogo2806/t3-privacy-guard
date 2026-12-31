@@ -83,6 +83,7 @@ export function EnterpriseIntegrationStatus({ status, loading }: Props) {
       </div>
 
       <div className="status-meta">
+        <div><span>Ready actions</span><code>{loading ? 'Checking…' : status?.enterpriseReadyActions == null ? 'Unknown' : status.enterpriseReadyActions.join(', ') || 'None'}</code></div>
         <div><span>Execution host</span><code>{observedHost(status?.enterpriseExecutionHost, integrationState)}</code></div>
         <div><span>Verification host</span><code>{observedHost(status?.enterpriseVerificationHost, integrationState)}</code></div>
         <div><span>Readiness check</span><code>{status?.enterpriseIntegrationCheckedAt ? new Date(status.enterpriseIntegrationCheckedAt).toLocaleString() : 'Not available'}</code></div>

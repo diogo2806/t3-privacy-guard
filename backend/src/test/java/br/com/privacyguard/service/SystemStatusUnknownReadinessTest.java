@@ -131,6 +131,7 @@ class SystemStatusUnknownReadinessTest {
             List.of("revoke-credential", "notify-security"),
             List.of(),
             List.of(),
+            null,
             "2026-09-17T12:00:00Z"
         );
     }

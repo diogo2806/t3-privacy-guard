@@ -129,3 +129,5 @@ Respond `2xx`:
 3. Put the endpoint URLs and key in the backend's environment, and the hostname in the policy (dashboard **Policy** tab).
 4. Run one revocation and one notification from the dashboard; the remediation panel must reach `COMPLETED`, and the
    status bar must show the integration as ready.
+
+The system status field `enterpriseReadyActions` lists the configured actions allowed by their own policy and executor functions. A null value means unknown. The credential flag describes only the API key. A missing verified profile blocks notify-security independently of revoke-credential. The aggregate covers both actions and does not prove endpoint success.

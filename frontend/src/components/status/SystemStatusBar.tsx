@@ -33,7 +33,7 @@ export function SystemStatusBar({ status, loading, onRefresh }: Props) {
   const overallLabel = loading
     ? 'Checking Guard runtime controls'
     : runtimeReady
-      ? 'Guard runtime controls ready'
+      ? 'Runtime access granted'
       : evaluationOnly
         ? 'Evaluation ready · execution blocked'
         : 'Guard runtime controls incomplete';
@@ -67,14 +67,14 @@ export function SystemStatusBar({ status, loading, onRefresh }: Props) {
             <div className="status-item"><Server aria-hidden="true" /><div><span>Guard runtime</span><StatusBadge tone={status?.runtimeReachable ? 'ok' : 'off'}>{status?.runtimeReachable ? 'Available' : 'Unavailable'}</StatusBadge></div></div>
             <div className="status-item"><Shield aria-hidden="true" /><div><span>Tenant</span><StatusBadge tone={status?.tenantAuthenticated ? 'ok' : 'off'}>{status?.tenantAuthenticated ? 'Resolved' : 'Unavailable'}</StatusBadge></div></div>
             <div className="status-item"><Shield aria-hidden="true" /><div><span>Policy contract</span><StatusBadge tone={status?.contractResolved ? 'ok' : 'off'}>{status?.contractResolved ? 'Resolved' : 'Unavailable'}</StatusBadge></div></div>
-            <div className="status-item"><UserRoundCog aria-hidden="true" /><div><span>Proposal agent</span><StatusBadge tone={status?.agentAuthenticated ? 'ok' : 'off'}>{status?.agentAuthenticated ? 'Ready · evaluate only' : status?.agentConfigured ? 'Not ready' : 'Not configured'}</StatusBadge></div></div>
+            <div className="status-item"><UserRoundCog aria-hidden="true" /><div><span>Proposal agent</span><StatusBadge tone={status?.agentAuthenticated ? 'ok' : 'off'}>{status?.agentAuthenticated ? 'Access granted · evaluate only' : status?.agentConfigured ? 'Not ready' : 'Not configured'}</StatusBadge></div></div>
             <div className="status-item"><KeyRound aria-hidden="true" /><div><span>Proposal function grant</span><StatusBadge tone={status?.delegationMemberState === 'ACTIVE' ? 'ok' : 'off'}>{grantLabel(status?.delegationMemberState)}</StatusBadge></div></div>
             <div className="status-item"><KeyRound aria-hidden="true" /><div><span>Proposal effective Guard runtime access</span><StatusBadge tone={effectiveTone(status?.delegationEffectiveState)}>{effectiveLabel(status?.delegationEffectiveState)}</StatusBadge></div></div>
-            <div className="status-item"><UserRoundCog aria-hidden="true" /><div><span>Protected executor</span><StatusBadge tone={status?.executorAuthenticated ? 'ok' : 'off'}>{status?.executorAuthenticated ? 'Ready · execute + verify' : status?.executorConfigured ? 'Not ready' : 'Not configured'}</StatusBadge></div></div>
+            <div className="status-item"><UserRoundCog aria-hidden="true" /><div><span>Protected executor</span><StatusBadge tone={status?.executorAuthenticated ? 'ok' : 'off'}>{status?.executorAuthenticated ? 'Access granted · execute + verify' : status?.executorConfigured ? 'Not ready' : 'Not configured'}</StatusBadge></div></div>
             <div className="status-item"><KeyRound aria-hidden="true" /><div><span>Executor function grant</span><StatusBadge tone={status?.executorDelegationMemberState === 'ACTIVE' ? 'ok' : 'off'}>{grantLabel(status?.executorDelegationMemberState)}</StatusBadge></div></div>
             <div className="status-item"><KeyRound aria-hidden="true" /><div><span>Executor effective Guard runtime access</span><StatusBadge tone={effectiveTone(status?.executorDelegationEffectiveState)}>{effectiveLabel(status?.executorDelegationEffectiveState)}</StatusBadge></div></div>
             <div className="status-item"><Shield aria-hidden="true" /><div><span>Proposal evaluation</span><StatusBadge tone={status?.evaluationReady ? 'ok' : 'off'}>{status?.evaluationReady ? 'Ready' : 'Not ready'}</StatusBadge></div></div>
-            <div className="status-item"><Shield aria-hidden="true" /><div><span>Protected remediation</span><StatusBadge tone={status?.protectedRemediationReady ? 'ok' : 'off'}>{status?.protectedRemediationReady ? 'Ready' : 'Not ready'}</StatusBadge></div></div>
+            <div className="status-item"><Shield aria-hidden="true" /><div><span>Protected remediation</span><StatusBadge tone={status?.protectedRemediationReady ? 'ok' : 'off'}>{status?.protectedRemediationReady ? 'Access granted' : 'Not ready'}</StatusBadge></div></div>
           </div>
           <div className="status-meta">
             <div><span>Proposal grant functions</span><code>{list(status?.delegatedFunctions, 'None observed')}</code></div>

@@ -22,7 +22,7 @@ import { elapsedMs, formatObservedDuration } from '../business/BusinessOutcomeSu
 import { ControlImpactSummary } from '../business/ControlImpactSummary';
 import { ScreenManualDialog } from '../manual/ScreenManualDialog';
 import { refusalExplanation } from '../remediation/failureCodes';
-import { executionBlock, hasProtectedExecutor, humanAuthorizationState, isHumanAuthorized } from '../remediation/remediationRules';
+import { forAction, executionBlock, hasProtectedExecutor, humanAuthorizationState, isHumanAuthorized } from '../remediation/remediationRules';
 import type { EnterpriseScenarioDefinition } from '../scenarios/scenarioDefinitions';
 import { Surface } from '../ui/Surface';
 
@@ -140,7 +140,7 @@ function identitiesLabel(proposalDid?: string | null, executorDid?: string | nul
 
 export function ExecutiveDemoView({
   scenario,
-  systemStatus,
+  systemStatus: aggregate,
   statusLoading,
   agentAnalysis,
   selectedAction,
@@ -152,12 +152,13 @@ export function ExecutiveDemoView({
 }: Props) {
   const action = selectedAction ?? agentAnalysis?.action ?? null;
   const policyDecision = selectedAction ? decision : (agentAnalysis?.decision ?? decision);
+  const systemStatus = forAction(aggregate, action);
   const currentReadiness = readiness(systemStatus, statusLoading);
   const outcome = observedOutcome(action, policyDecision, remediationExecution);
   const steps = trustPath(action, policyDecision, remediationExecution);
   const decisionTime = formatObservedDuration(elapsedMs(action?.createdAt, policyDecision?.evaluatedAt));
   const evaluation = readyLabel(systemStatus?.evaluationReady);
-  const remediation = readyLabel(systemStatus?.protectedRemediationReady);
+  const remediation = readyLabel(systemStatus && !statusLoading ? systemStatus.protectedRemediationReady && systemStatus.enterpriseIntegrationReady : undefined);
   const access = accessLabel(systemStatus);
   const identities = identitiesLabel(systemStatus?.agentDid, systemStatus?.executorDid);
   const enterpriseIntegrationState = systemStatus?.enterpriseIntegrationState ?? 'NOT OBSERVED';

@@ -358,7 +358,8 @@ class GuardRuntimeClientsTest {
 
         // notify-security is one of the two executable actions and cannot run without the verified email.
         assertThat(readiness.state()).isEqualTo("INCOMPLETE");
-        assertThat(readiness.credentialConfigured()).isFalse();
+        assertThat(readiness.credentialConfigured()).isTrue();
+        assertThat(readiness.readyActions()).containsExactly("revoke-credential");
         assertThat(readiness.executionConfigured()).isTrue();
     }
 

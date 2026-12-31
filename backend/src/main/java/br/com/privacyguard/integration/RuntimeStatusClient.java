@@ -99,13 +99,13 @@ public class RuntimeStatusClient {
         }
         // Everything the executable actions need besides the endpoints: the API key, the capability key and, for
         // notify-security, the verified email. One missing piece means the integration is incomplete.
-        boolean credentialConfigured = readiness.path("credential_configured").asBoolean(false)
-            && readiness.path("verification_key_configured").asBoolean(false)
-            && readiness.path("private_profile_configured").asBoolean(false);
+        boolean credentialConfigured = readiness.path("credential_configured").asBoolean(false);
         return Optional.of(EnterpriseIntegrationRules.evaluate(
             textOrNull(readiness, "execution_host"),
             textOrNull(readiness, "verification_host"),
             credentialConfigured,
+            readiness.path("verification_key_configured").asBoolean(false),
+            readiness.path("private_profile_configured").asBoolean(false),
             actions,
             delegation(Caller.EXECUTOR, EXECUTOR_FUNCTIONS, readiness),
             checkedAt
@@ -249,6 +249,7 @@ public class RuntimeStatusClient {
         List<String> supportedVerifiedActions,
         List<EnterpriseVerificationContract> verificationContracts,
         List<String> evaluationOnlyActions,
+        List<String> readyActions,
         String checkedAt
     ) {
         public EnterpriseIntegrationReadiness {
@@ -262,6 +263,7 @@ public class RuntimeStatusClient {
             supportedVerifiedActions = safeList(supportedVerifiedActions);
             verificationContracts = verificationContracts == null ? List.of() : List.copyOf(verificationContracts);
             evaluationOnlyActions = safeList(evaluationOnlyActions);
+            readyActions = readyActions == null ? null : safeList(readyActions);
             boolean coherentReady = Boolean.TRUE.equals(executionConfigured)
                 && Boolean.TRUE.equals(verificationConfigured)
                 && Boolean.TRUE.equals(credentialConfigured)
@@ -273,6 +275,7 @@ public class RuntimeStatusClient {
                 && Boolean.TRUE.equals(executorDelegationAllowsVerificationHost)
                 && !supportedExecutableActions.isEmpty()
                 && !supportedVerifiedActions.isEmpty();
+            if ("UNKNOWN".equals(state) || !coherentReady && "READY".equals(state)) readyActions = null;
             if ("READY".equals(state) && !coherentReady) {
                 state = "UNKNOWN";
                 diagnosticCode = "TRUST_RUNTIME_UNAVAILABLE";

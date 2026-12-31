@@ -29,7 +29,7 @@ final class EnterpriseIntegrationRules {
     static EnterpriseIntegrationReadiness unknown(String checkedAt, String diagnosticCode) {
         return new EnterpriseIntegrationReadiness(
             "UNKNOWN", diagnosticCode, null, null, null, null, null, null, null, null, null,
-            executableActions(), executableActions(), VERIFICATION_CONTRACTS, List.of(), checkedAt
+            executableActions(), executableActions(), VERIFICATION_CONTRACTS, List.of(), null, checkedAt
         );
     }
 
@@ -38,6 +38,8 @@ final class EnterpriseIntegrationRules {
         String executionHost,
         String verificationHost,
         boolean credentialConfigured,
+        boolean verificationKeyConfigured,
+        boolean profileConfigured,
         JsonNode policyActions,
         DelegationStatus executorDelegation,
         String checkedAt
@@ -62,9 +64,17 @@ final class EnterpriseIntegrationRules {
         Boolean executorAllowsExecutionHost = delegationUnknown ? null : executionHost != null && delegationActive && executorHosts.contains(executionHost);
         Boolean executorAllowsVerificationHost = delegationUnknown ? null : verificationHost != null && delegationActive && executorHosts.contains(verificationHost);
 
+        // The caller grant covers functions. Host restrictions come from the individual policy rules.
+        boolean common = credentialConfigured && verificationKeyConfigured && executionConfigured && verificationConfigured
+            && !isPlaceholderHost(executionHost) && !isPlaceholderHost(verificationHost) && delegationActive;
+        List<String> ready = delegationUnknown ? null : executable.stream()
+            .filter(name -> common && (!"notify-security".equals(name) || profileConfigured))
+            .filter(name -> policyActions.path(name).isObject())
+            .filter(name -> hosts(policyActions.path(name)).containsAll(List.of(executionHost, verificationHost)))
+            .toList();
         String state;
         String diagnosticCode = "NONE";
-        if (!executionConfigured || !verificationConfigured || !credentialConfigured || isPlaceholderHost(executionHost) || isPlaceholderHost(verificationHost)) {
+        if (!executionConfigured || !verificationConfigured || !credentialConfigured || !verificationKeyConfigured || !profileConfigured || isPlaceholderHost(executionHost) || isPlaceholderHost(verificationHost)) {
             state = "INCOMPLETE";
         } else if (delegationUnknown) {
             state = "UNKNOWN";
@@ -78,7 +88,7 @@ final class EnterpriseIntegrationRules {
         return new EnterpriseIntegrationReadiness(
             state, diagnosticCode, executionConfigured, verificationConfigured, credentialConfigured, executionHost, verificationHost,
             policyAllowsExecutionHost, policyAllowsVerificationHost, executorAllowsExecutionHost, executorAllowsVerificationHost,
-            executable, executable, VERIFICATION_CONTRACTS, evaluationOnly, checkedAt
+            executable, executable, VERIFICATION_CONTRACTS, evaluationOnly, ready, checkedAt
         );
     }
 

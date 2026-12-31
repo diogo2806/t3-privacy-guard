@@ -340,6 +340,7 @@ class SystemStatusServiceTest {
             List.of("revoke-credential"),
             List.of(new EnterpriseVerificationContract("revoke-credential", "REVOKED")),
             List.of("create-incident", "isolate-account", "notify-security"),
+            ready ? List.of("revoke-credential") : List.of(),
             "2026-09-13T21:00:00Z"
         );
     }
@@ -361,6 +362,7 @@ class SystemStatusServiceTest {
             List.of("revoke-credential", "notify-security"),
             List.of(new EnterpriseVerificationContract("revoke-credential", "REVOKED")),
             List.of(),
+            null,
             "2026-09-13T21:00:00Z"
         );
     }
