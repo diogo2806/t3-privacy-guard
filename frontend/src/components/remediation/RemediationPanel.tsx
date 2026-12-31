@@ -82,10 +82,11 @@ export function RemediationPanel({ session = null, action, decision, execution, 
     && (action.status === 'EVALUATED' || legacyAuthorizationNeedsRebind));
   const baseCanExecute = Boolean(hasVerifiedExecutor && hasApprovedDestination && action && decisionCanExecute
     && action.status === 'REMEDIATION_AUTHORIZED' && hasBoundAuthorization && !execution);
-  const baseCanVerify = Boolean(hasVerifiedExecutor && execution && (execution.state === 'PENDING_VERIFICATION' || execution.state === 'UNVERIFIED') && execution.operationId);
+  const baseCanVerify = Boolean(hasVerifiedExecutor && execution && (execution.state === 'EXECUTING' ||
+    ((execution.state === 'PENDING_VERIFICATION' || execution.state === 'UNVERIFIED') && execution.operationId)));
   const canAuthorize = baseCanAuthorize && hasApproverAuthority;
   const canExecute = baseCanExecute && hasExecutorAuthority && !samePrincipalAsApprover;
-  const canVerify = baseCanVerify && hasExecutorAuthority && !samePrincipalAsApprover;
+  const canVerify = baseCanVerify && (execution?.state === 'EXECUTING' ? authorities.includes('EXECUTOR') : hasExecutorAuthority) && !samePrincipalAsApprover;
   const state = stateCopy(execution);
   const proofState = execution ? 'ISSUED FOR EXECUTION' : hasBoundAuthorization && statusAuthorized ? 'ISSUED ON EXECUTE' : 'NOT ISSUED';
   const runtimeProofState = execution?.httpCode ? 'VERIFIED' : execution ? 'NOT CONFIRMED' : 'NOT RUN';
@@ -164,7 +165,8 @@ export function RemediationPanel({ session = null, action, decision, execution, 
       {hasVerifiedExecutor && execution?.state === 'FAILED' && <div className="feedback feedback-error remediation-status-message" role="alert"><CircleAlert aria-hidden="true" /><span>{refusalExplanation(execution.failureCode)} <FailureCode code={execution.failureCode} /></span></div>}
       {hasVerifiedExecutor && execution?.state === 'COMPLETED' && <div className="success-state"><CheckCircle2 aria-hidden="true" /><span>{isPrivateNotification ? 'Independent read-back verified DELIVERED and confirmed private-recipient resolution inside Guard runtime. The plaintext recipient was not returned to the application.' : 'Independent read-back verified REVOKED. This remediation is now COMPLETED.'}</span></div>}
 
-      {canVerify && <Button onClick={onVerify} disabled={busy}><RefreshCw aria-hidden="true" />Verify external state</Button>}
+      {execution?.state === 'EXECUTING' && <InlineNotice>Checking status does not resend this action. If the outcome remains unknown, review the activity with an operator.</InlineNotice>}
+      {canVerify && <Button onClick={onVerify} disabled={busy}><RefreshCw aria-hidden="true" />{execution?.state === 'EXECUTING' ? 'Check execution status' : 'Verify external state'}</Button>}
       {hasVerifiedExecutor && execution && <p className="remediation-meta">Verification attempts: {execution.verificationAttempts}</p>}
     </Surface>
   );

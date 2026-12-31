@@ -113,7 +113,7 @@ public class IncidentWorkspaceService {
 
         if (remediation != null) {
             return switch (remediation.getStatus()) {
-                case EXECUTING -> state("EXECUTION_IN_PROGRESS", "Wait for execution reconciliation", true);
+                case EXECUTING -> state("EXECUTION_IN_PROGRESS", "Check execution status", true);
                 case PENDING_VERIFICATION -> state("VERIFICATION_PENDING", "Verify external state", true);
                 case COMPLETED -> state("VERIFIED_COMPLETE", "No action required", false);
                 case UNVERIFIED -> state("UNVERIFIED_REVIEW_REQUIRED", "Review and verify external state", true);
