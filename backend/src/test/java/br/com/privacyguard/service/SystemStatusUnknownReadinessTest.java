@@ -3,6 +3,7 @@ package br.com.privacyguard.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
+import br.com.privacyguard.integration.AiAgentClient;
 import br.com.privacyguard.integration.RuntimeStatusClient;
 import br.com.privacyguard.integration.RuntimeStatusClient.AgentStatus;
 import br.com.privacyguard.integration.RuntimeStatusClient.ContractIdentity;
@@ -24,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class SystemStatusUnknownReadinessTest {
     private static final String CONTRACT_ID = "z:tenant:privacy-guard";
 
+    @Mock AiAgentClient provider;
     @Mock RuntimeStatusClient runtime;
     @Mock SecurityRemediationCredential remediationCredential;
     @InjectMocks SystemStatusService service;

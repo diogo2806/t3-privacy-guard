@@ -92,6 +92,9 @@ public class AiAgentClient {
             .build();
     }
 
+    /** Configuration only. This does not make a provider request. */
+    public boolean isEnabled() { return enabled; }
+
     public AgentProposalResult propose(String prompt) {
         if (!enabled) throw new AiProviderUnavailableException("AI agent provider is not configured");
         String normalized = prompt == null ? "" : prompt.trim();

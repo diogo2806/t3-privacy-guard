@@ -10,6 +10,7 @@ interface Props {
   /** Refusal from the prompt guard, shown next to the prompt it refers to. */
   privacyError?: string | null;
   /** False when the signed-in role cannot ask the agent for proposals (only ANALYST can). */
+  providerEnabled?: boolean;
   canAnalyze?: boolean;
   /** True when the text no longer equals the selected scenario's prompt. */
   editedFromScenario?: boolean;
@@ -22,8 +23,8 @@ interface Props {
   onAnalyzeInOpenIncident?: (prompt: string) => void;
 }
 
-export function AgentPromptPanel({ busy, prompt, privacyError, canAnalyze = true, editedFromScenario = false, openIncidentTitle = null, onPromptChange, onAnalyze, onAnalyzeInOpenIncident }: Props) {
-  const disabled = busy || !canAnalyze || !prompt.trim();
+export function AgentPromptPanel({ busy, prompt, privacyError, providerEnabled, canAnalyze = true, editedFromScenario = false, openIncidentTitle = null, onPromptChange, onAnalyze, onAnalyzeInOpenIncident }: Props) {
+  const disabled = busy || !canAnalyze || providerEnabled !== true || !prompt.trim();
   const describedBy = [privacyError ? 'agent-prompt-privacy-error' : '', editedFromScenario ? 'agent-prompt-edited-note' : ''].filter(Boolean).join(' ') || undefined;
   return (
     <Surface className="agent-prompt-card" aria-labelledby="agent-prompt-title">
@@ -38,6 +39,8 @@ export function AgentPromptPanel({ busy, prompt, privacyError, canAnalyze = true
       <textarea id="agent-prompt" className="agent-prompt-input" rows={5} maxLength={4000} value={prompt} onChange={(event) => onPromptChange(event.target.value)} disabled={busy} aria-invalid={privacyError ? true : undefined} aria-describedby={describedBy} />
       {editedFromScenario && <p id="agent-prompt-edited-note" className="agent-prompt-note">This prompt was edited, so its result will not be labeled with the selected scenario's business context.</p>}
       {privacyError && <div id="agent-prompt-privacy-error" className="feedback feedback-error agent-prompt-error" role="alert">{privacyError}</div>}
+      {canAnalyze && providerEnabled === false && <InlineNotice>AI provider disabled. Use New incident or New proposal to continue manually.</InlineNotice>}
+      {canAnalyze && providerEnabled === undefined && <InlineNotice>AI provider status unknown. Refresh System readiness details or continue manually.</InlineNotice>}
       {!canAnalyze && <InlineNotice>Your role can review incidents, but only an ANALYST can ask the agent for a proposal.</InlineNotice>}
       <div className="agent-prompt-actions">
         <Button variant="primary" onClick={() => onAnalyze(prompt)} disabled={disabled}><PlayCircle aria-hidden="true" />Analyze with agent</Button>
