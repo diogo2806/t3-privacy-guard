@@ -357,6 +357,28 @@ class IncidentServiceTest {
         assertThat(counter.count() - before).isEqualTo(1.0);
     }
 
+    @Test void concurrentApprovalsBindOnlyOneOperator() throws Exception {
+        var incident = createIncident("Concurrent approval");
+        var action = service.addAction(incident.id(), safeAction("req-race-approval"));
+        allow("req-race-approval");
+        service.evaluate(incident.id(), action.id());
+        var start = new CompletableFuture<Void>();
+        var attempts = List.of("first", "second").stream().map(operator -> start.thenApplyAsync(ignored -> {
+            try {
+                return service.authorizeRemediation(incident.id(), action.id(), operator).authorizedBy();
+            } catch (ConflictException conflict) {
+                return "conflict";
+            }
+        })).toList();
+        start.complete(null);
+        var first = attempts.get(0).get(10, TimeUnit.SECONDS);
+        var second = attempts.get(1).get(10, TimeUnit.SECONDS);
+        var saved = actions.findById(action.id()).orElseThrow();
+        assertThat(saved.getRemediationAuthorizedBy()).isIn("first", "second");
+        assertThat(List.of(first, second)).containsExactlyInAnyOrder("conflict", saved.getRemediationAuthorizedBy());
+        assertThat(audits.findAll()).filteredOn(event -> "REMEDIATION_AUTHORIZED".equals(event.getType())).hasSize(1);
+    }
+
     @Test void differentOperatorCannotOverwriteExistingAuthorization() {
         var incident = createIncident("Approval conflict");
         var action = service.addAction(incident.id(), safeAction("req-approval-conflict"));
