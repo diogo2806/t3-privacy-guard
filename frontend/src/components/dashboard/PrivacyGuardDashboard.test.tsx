@@ -416,6 +416,18 @@ describe('PrivacyGuardDashboard agent analysis', () => {
     expect(screen.queryByRole('button', { name: 'Authorize credential revocation' })).not.toBeInTheDocument();
   });
 
+  it('recovers saved proposals after an interrupted evaluation without another model call', async () => {
+    const server = mockServer();
+    server.incidentWorkspace.mockResolvedValue(workspace(workspaceItem('inc-a', 'Alpha')));
+    server.listActions.mockResolvedValueOnce([]).mockResolvedValue([action('saved', 'inc-a', { status: 'PENDING' })]);
+    server.analyzeAgentInIncident.mockRejectedValue(new PrivacyGuardApiError('Interrupted', 503));
+    render(<PrivacyGuardDashboard />);
+    await screen.findByText('Summary of Incident inc-a');
+    await userEvent.click(screen.getByRole('button', { name: 'Add proposal to open incident' }));
+    await screen.findByRole('button', { name: 'Evaluate saved proposal' });
+    expect(server.analyzeAgentInIncident).toHaveBeenCalledOnce();
+  });
+
   it('adds a proposal to the incident that is open instead of creating another incident', async () => {
     const server = mockServer();
     server.incidentWorkspace.mockResolvedValue(workspace(workspaceItem('inc-a', 'Alpha')));
