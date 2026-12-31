@@ -213,7 +213,7 @@ export function TrustFlowSummary({ agentAnalysis, decision, selectedAction, reme
               <span>{index + 1}. {step.label}</span>
               <strong>{step.state}</strong>
               <details className="trust-step-details"><summary>Why</summary><small>{step.detail}</small></details>
-              {retryHere && <Button variant="secondary" onClick={onRetryEvaluation} disabled={busy}>Evaluate saved proposal</Button>}
+              {retryHere && <Button variant="secondary" onClick={onRetryEvaluation} disabled={busy}>Evaluate policy</Button>}
             </div>
             {index < steps.length - 1 && <ArrowRight className="trust-step-arrow" aria-hidden="true" />}
           </li>;

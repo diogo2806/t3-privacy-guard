@@ -240,6 +240,8 @@ GET /api/system/status separates enterpriseCredentialConfigured from enterpriseR
 
 ANALYST can use New incident to POST title, severity, summary and source to /api/incidents using the operator session and CSRF. This records the case without invoking the agent or external intake.
 
+The manual proposal form submits only the CreateActionRequest fields to POST /api/incidents/{incidentId}/actions. Each form keeps its request ID across retries and checks stored proposals after a conflict or transport error. Evaluation is a separate analyst action.
+
 ## Repository
 
 | Path | Contents |

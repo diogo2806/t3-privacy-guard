@@ -1,14 +1,16 @@
+import type { ReactNode } from 'react';
 import { Bot, ExternalLink, FileText } from 'lucide-react';
 import type { ActionProposal } from '../../services/privacyGuardApi';
 import { SectionHeader } from '../ui/SectionHeader';
 import { Surface } from '../ui/Surface';
 
-interface Props { actions: ActionProposal[]; selectedActionId: string | null; onSelect: (action: ActionProposal) => void; }
+interface Props { children?: ReactNode; actions: ActionProposal[]; selectedActionId: string | null; onSelect: (action: ActionProposal) => void; }
 
-export function ActionProposalPanel({ actions, selectedActionId, onSelect }: Props) {
+export function ActionProposalPanel({ children, actions, selectedActionId, onSelect }: Props) {
   return (
     <Surface aria-labelledby="action-proposals-title">
       <SectionHeader eyebrow="Agent proposals" title="Requested actions" titleId="action-proposals-title" icon={<Bot aria-hidden="true" />} />
+      {children}
       {actions.length === 0 ? <p className="empty-copy">No agent action has been proposed yet.</p> : (
         <ul className="action-list" aria-label="Proposals in this incident">
           {actions.map((action) => {

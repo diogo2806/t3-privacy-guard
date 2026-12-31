@@ -439,7 +439,7 @@ describe('PrivacyGuardDashboard agent analysis', () => {
     render(<PrivacyGuardDashboard />);
     await screen.findByText('Summary of Incident inc-a');
     await userEvent.click(screen.getByRole('button', { name: 'Add proposal to open incident' }));
-    await screen.findByRole('button', { name: 'Evaluate saved proposal' });
+    await screen.findByRole('button', { name: 'Evaluate policy' });
     expect(server.analyzeAgentInIncident).toHaveBeenCalledOnce();
   });
 
