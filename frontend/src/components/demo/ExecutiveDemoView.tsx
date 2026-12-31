@@ -67,6 +67,8 @@ function observedOutcome(action: ActionProposal | null, decision: PolicyDecision
   if (execution?.state === 'FAILED') return 'FAILED — NO VERIFIED OUTCOME';
   if (execution?.state === 'EXECUTING') return 'PROTECTED EXECUTION IN PROGRESS';
   const human = humanAuthorizationState(action, decision);
+  if (human === 'INCOMPLETE') return 'REVIEW REQUIRED';
+  if (human === 'REAUTHORIZE') return 'REAUTHORIZATION REQUIRED';
   if (human === 'AUTHORIZED') return 'AUTHORIZED / NOT EXECUTED';
   if (decision?.decision === 'DENY') return 'BLOCKED BEFORE PROTECTED EGRESS';
   if (human === 'REQUIRED') return decision?.decision === 'REDACT' ? 'MINIMIZED / HUMAN AUTHORIZATION REQUIRED' : 'HUMAN AUTHORIZATION REQUIRED';
@@ -83,9 +85,10 @@ function trustPath(action: ActionProposal | null, decision: PolicyDecision | nul
     : 'Waiting for agent analysis.';
   const policyTone: Tone = !decision ? 'pending' : decision.decision === 'ALLOW' ? 'success' : decision.decision === 'REDACT' ? 'warning' : 'danger';
 
-  const humanState = human === 'AUTHORIZED' ? 'AUTHORIZED' : human === 'REQUIRED' ? 'REQUIRED' : human === 'WAITING' ? 'WAITING' : 'NOT APPLICABLE';
+  const humanState = human === 'INCOMPLETE' ? 'REVIEW REQUIRED' : human === 'REAUTHORIZE' ? 'REAUTHORIZATION REQUIRED' : human === 'AUTHORIZED' ? 'AUTHORIZED' : human === 'REQUIRED' ? 'REQUIRED' : human === 'WAITING' ? 'WAITING' : 'NOT APPLICABLE';
   const humanTone: Tone = human === 'AUTHORIZED' ? 'success' : human === 'REQUIRED' ? 'warning' : 'pending';
-  const humanDetail = human === 'REQUIRED'
+  const humanDetail = human === 'INCOMPLETE' ? 'Authorization record incomplete. Review the action.'
+    : human === 'REAUTHORIZE' ? 'An approver must re-authorize this proposal.' : human === 'REQUIRED'
     ? 'Human authorization required before protected execution.'
     : human === 'AUTHORIZED'
       ? 'Authorization is recorded for this action.'

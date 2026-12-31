@@ -117,14 +117,14 @@ describe('TrustFlowSummary', () => {
   });
 
   it('shows accepted execution as pending verification rather than completed', () => {
-    renderSummary({ selectedAction: { ...ACTION, status: 'REMEDIATION_AUTHORIZED' }, decision: decision('ALLOW'), remediationExecution: execution('PENDING_VERIFICATION') });
+    renderSummary({ selectedAction: { ...ACTION, status: 'REMEDIATION_AUTHORIZED', remediationAuthorizedBy: 'ops', remediationAuthorizedAt: '2026-10-01T12:01:00Z' }, decision: decision('ALLOW'), remediationExecution: execution('PENDING_VERIFICATION') });
     expect(screen.getByText('ACCEPTED')).toBeInTheDocument();
     expect(screen.getByText('PENDING')).toBeInTheDocument();
     expect(screen.getByText(/Independent verification is the next required action/i)).toBeInTheDocument();
   });
 
   it('explains a refused execution: why, that nothing was sent, and that a new action is needed', () => {
-    renderSummary({ selectedAction: { ...ACTION, status: 'REMEDIATION_AUTHORIZED' }, decision: decision('ALLOW'), remediationExecution: { ...execution('FAILED'), failureCode: 'POLICY_DENIED' } });
+    renderSummary({ selectedAction: { ...ACTION, status: 'REMEDIATION_AUTHORIZED', remediationAuthorizedBy: 'ops', remediationAuthorizedAt: '2026-10-01T12:01:00Z' }, decision: decision('ALLOW'), remediationExecution: { ...execution('FAILED'), failureCode: 'POLICY_DENIED' } });
     expect(screen.getByText('FAILED')).toBeInTheDocument();
     expect(screen.getAllByText('The active policy no longer allows this request. Nothing was sent to the external system. Propose and authorize a new action to try again.').length).toBeGreaterThanOrEqual(1);
   });
@@ -168,7 +168,7 @@ describe('TrustFlowSummary', () => {
     render(<TrustFlowSummary
       agentAnalysis={null}
       decision={decision('ALLOW')}
-      selectedAction={{ ...ACTION, status: 'REMEDIATION_AUTHORIZED' }}
+      selectedAction={{ ...ACTION, status: 'REMEDIATION_AUTHORIZED', remediationAuthorizedBy: 'ops', remediationAuthorizedAt: '2026-10-01T12:01:00Z' }}
       remediationExecution={null}
       systemStatus={INCOMPLETE_EXTERNAL_STATUS}
       statusLoading={false}

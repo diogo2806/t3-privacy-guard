@@ -173,7 +173,7 @@ describe('ExecutiveDemoView', () => {
 
   it('shows human authorization as observed but does not claim execution or verification', () => {
     renderExecutive({
-      selectedAction: { ...baseAction, host: 'security.example', status: 'REMEDIATION_AUTHORIZED' },
+      selectedAction: { ...baseAction, host: 'security.example', status: 'REMEDIATION_AUTHORIZED', remediationAuthorizedBy: 'ops', remediationAuthorizedAt: '2026-10-01T12:01:00Z' },
       decision: decision('ALLOW'),
     });
 
@@ -185,7 +185,7 @@ describe('ExecutiveDemoView', () => {
 
   it('explains a refused execution on the Executor step instead of leaving a bare FAILED', () => {
     renderExecutive({
-      selectedAction: { ...baseAction, host: 'security.example', status: 'REMEDIATION_AUTHORIZED' },
+      selectedAction: { ...baseAction, host: 'security.example', status: 'REMEDIATION_AUTHORIZED', remediationAuthorizedBy: 'ops', remediationAuthorizedAt: '2026-10-01T12:01:00Z' },
       decision: decision('ALLOW'),
       remediationExecution: { ...execution('FAILED'), failureCode: 'AUTHORIZATION_REPLAYED' },
     });
@@ -201,7 +201,7 @@ describe('ExecutiveDemoView', () => {
     ['COMPLETED', 'VERIFIED EXTERNAL STATE: REVOKED', 'VERIFIED'],
   ] as const)('keeps remediation state %s semantically distinct', (state, outcome, verification) => {
     renderExecutive({
-      selectedAction: { ...baseAction, host: 'security.example', status: 'REMEDIATION_AUTHORIZED' },
+      selectedAction: { ...baseAction, host: 'security.example', status: 'REMEDIATION_AUTHORIZED', remediationAuthorizedBy: 'ops', remediationAuthorizedAt: '2026-10-01T12:01:00Z' },
       decision: decision('ALLOW'),
       remediationExecution: execution(state),
     });

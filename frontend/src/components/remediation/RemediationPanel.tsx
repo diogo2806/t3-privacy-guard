@@ -6,7 +6,7 @@ import { InlineNotice } from '../ui/InlineNotice';
 import { SectionHeader } from '../ui/SectionHeader';
 import { Surface } from '../ui/Surface';
 import { refusalExplanation, unprovenExplanation } from './failureCodes';
-import { hasProtectedExecutor, isExecutableDecision, isHumanAuthorized, keepsPrivateReferenceContract, executionBlock } from './remediationRules';
+import { humanAuthorizationState, hasProtectedExecutor, isExecutableDecision, isHumanAuthorized, keepsPrivateReferenceContract, executionBlock } from './remediationRules';
 
 interface Props {
   /** Signed-in operator. Without it the panel cannot narrow by role and leaves enforcement to the server. */
@@ -75,11 +75,13 @@ export function RemediationPanel({ session = null, action, decision, execution, 
   const hasRequiredPrivateReference = keepsPrivateReferenceContract(action, decision);
   const decisionCanExecute = isExecutableDecision(action, decision);
   const statusAuthorized = isHumanAuthorized(action);
-  const hasBoundAuthorization = Boolean(action?.remediationAuthorizedBy && action?.remediationAuthorizedAt);
-  const legacyAuthorizationNeedsRebind = action?.status === 'REMEDIATION_AUTHORIZED' && !hasBoundAuthorization;
-  const authorizationState = statusAuthorized ? (hasBoundAuthorization ? 'AUTHORIZED' : 'REAUTHORIZATION REQUIRED') : 'NOT AUTHORIZED';
+  const human = humanAuthorizationState(action, decision);
+  const hasBoundAuthorization = statusAuthorized;
+  const legacyAuthorizationNeedsRebind = human === 'REAUTHORIZE' && !execution;
+  const authorizationState = statusAuthorized ? 'AUTHORIZED' : legacyAuthorizationNeedsRebind
+    ? 'REAUTHORIZATION REQUIRED' : human === 'INCOMPLETE' ? 'REVIEW REQUIRED' : 'NOT AUTHORIZED';
   const baseCanAuthorize = Boolean(hasVerifiedExecutor && hasApprovedDestination && action && decisionCanExecute
-    && (action.status === 'EVALUATED' || legacyAuthorizationNeedsRebind));
+    && !execution && ((action.status === 'EVALUATED' && human === 'REQUIRED') || legacyAuthorizationNeedsRebind));
   const baseCanExecute = Boolean(hasVerifiedExecutor && hasApprovedDestination && action && decisionCanExecute
     && action.status === 'REMEDIATION_AUTHORIZED' && hasBoundAuthorization && !execution);
   const baseCanVerify = Boolean(hasVerifiedExecutor && execution && (execution.state === 'EXECUTING' ||
@@ -105,7 +107,7 @@ export function RemediationPanel({ session = null, action, decision, execution, 
       {isPrivateNotification && <InlineNotice>The application carries only the logical reference <strong>verified_email</strong>. Guard runtime resolves the private recipient inside protected execution and returns only sanitized delivery metadata; the plaintext recipient is not returned to the browser or stored by the application.</InlineNotice>}
       {action && !hasVerifiedExecutor && <InlineNotice>This action can be evaluated by the Guard runtime policy, but it has no protected executor or independent completion verifier. Protected execution is implemented only for credential revocation and private security notification.</InlineNotice>}
       {hasVerifiedExecutor && decision?.decision === 'DENY' && <InlineNotice>A DENY decision cannot enter protected remediation.</InlineNotice>}
-      {hasVerifiedExecutor && decision && decision.decision !== 'DENY' && !decisionCanExecute && <InlineNotice>Execution is blocked because the policy-minimized result no longer satisfies all required fields or the action-specific private-reference contract.</InlineNotice>}
+      {hasVerifiedExecutor && decision && decision.decision !== 'DENY' && !decisionCanExecute && !executionBlock(action, decision) && <InlineNotice>Execution is blocked because the policy-minimized result no longer satisfies all required fields or the action-specific private-reference contract.</InlineNotice>}
       {roleBoundaryKnown && baseCanAuthorize && !hasApproverAuthority && <InlineNotice>You can review this decision, but your human authority cannot approve remediation. An APPROVER must authorize it.</InlineNotice>}
       {roleBoundaryKnown && (baseCanExecute || baseCanVerify) && !hasExecutorAuthority && <InlineNotice>You can review this remediation, but your human authority cannot execute or verify it. An EXECUTOR must perform this step.</InlineNotice>}
       {samePrincipalAsApprover && (baseCanExecute || baseCanVerify) && <div className="feedback feedback-error remediation-status-message" role="alert"><CircleAlert aria-hidden="true" /><span>Enterprise separation of duties blocks this account because the same principal authorized the remediation. Sign in with a different EXECUTOR principal.</span></div>}
@@ -141,6 +143,7 @@ export function RemediationPanel({ session = null, action, decision, execution, 
           </>}
         </div>
       )}
+      {human === 'INCOMPLETE' && <InlineNotice>Authorization record incomplete. Review the action.</InlineNotice>}
       {legacyAuthorizationNeedsRebind && <div className="feedback feedback-error remediation-status-message" role="alert"><CircleAlert aria-hidden="true" /><span>This authorization predates operator provenance binding. Re-authorize it with the current authenticated operator before protected execution.</span></div>}
       {executionBlock(action, decision) && <div className="feedback feedback-error remediation-status-message" role="alert"><CircleAlert aria-hidden="true" /><span>{executionBlock(action, decision)}</span></div>}
       {isPrivateNotification && action && decision && decision.decision !== 'DENY' && !hasRequiredPrivateReference && <div className="feedback feedback-error remediation-status-message" role="alert"><CircleAlert aria-hidden="true" /><span>Execution is blocked because security notification requires exactly the logical private reference verified_email to remain policy-allowed. Plaintext recipients and placeholder literals are not accepted.</span></div>}
