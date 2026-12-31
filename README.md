@@ -170,6 +170,8 @@ Audit evidence is scoped to the selected incident and latest local event. A refr
 
 GET /api/incidents/{incidentId}/audit-evidence accepts a limit of 1–200 and an optional positive beforeSeq exclusive cursor. Follow nextSequence for older activity. Each page reconciles all local events against only its own runtime entries.
 
+A successful full workspace refresh removes an expired selection and its detail from the dashboard. Filters and failed reads do not change the selection.
+
 ## Running
 
 With Docker (two containers, backend and frontend):

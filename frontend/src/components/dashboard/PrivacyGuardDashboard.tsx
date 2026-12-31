@@ -206,6 +206,8 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
   const workspaceForegroundRequests = useRef(0);
   const impactRequest = useRef(0);
   const impactWindow = useRef<BusinessImpactWindow>('retained');
+  const selectedIdRef = useRef(selectedWorkspaceIncidentId);
+  selectedIdRef.current = selectedWorkspaceIncidentId;
   const busyRef = useRef(false);
   busyRef.current = busy;
 
@@ -242,13 +244,30 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
 
   const refreshWorkspace = useCallback(async ({ background = false }: { background?: boolean } = {}): Promise<IncidentWorkspace | null> => {
     const request = ++workspaceRequest.current;
+    const generation = selectionGeneration.current;
+    const selectedId = selectedIdRef.current;
+    const duringMutation = busyRef.current;
     if (!background) {
       workspaceForegroundRequests.current += 1;
       setWorkspaceLoading(true); setWorkspaceError(null);
     }
     try {
       const result = await privacyGuardApi.incidentWorkspace();
-      if (workspaceRequest.current === request) { setWorkspace(result); setWorkspaceError(null); }
+      if (workspaceRequest.current !== request) return null;
+      setWorkspace(result);
+      setWorkspaceError(null);
+      if (selectedId && selectedId === selectedIdRef.current && generation === selectionGeneration.current
+          && !duringMutation && !busyRef.current && !result.incidents.some(item => item.id === selectedId)) {
+        selectionGeneration.current++;
+        clearIncidentRuntime();
+        setSelectedWorkspaceIncidentId(null);
+        setIncidentScenarioId(null);
+        setIncidentDetailLoading(false);
+        setIncidentDetailError(null);
+        setError(null);
+        setPromptPrivacyError(null);
+        setNotice('This incident is no longer active. Select another incident.');
+      }
       return result;
     } catch (cause) {
       if (hasStatus(cause, 401)) onSessionExpired();
@@ -261,7 +280,7 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
         if (workspaceForegroundRequests.current === 0) setWorkspaceLoading(false);
       }
     }
-  }, [onSessionExpired]);
+  }, [clearIncidentRuntime, onSessionExpired]);
 
   const refreshBusinessImpact = useCallback(async () => {
     // The window comes from a ref so that a refresh started by an older render still asks for the window now selected.
@@ -415,8 +434,9 @@ function AuthenticatedDashboard({ session, onSessionExpired }: { session: Operat
     void refreshSystem();
     void refreshBusinessImpact();
     void (async () => {
+      const opening = selectionGeneration.current;
       const currentWorkspace = await refreshWorkspace();
-      if (!active || !currentWorkspace) return;
+      if (!active || !currentWorkspace || opening !== selectionGeneration.current || busyRef.current) return;
       const current = currentWorkspace.incidents[0] ?? null;
       if (current) await openWorkspaceIncident(current);
     })();
